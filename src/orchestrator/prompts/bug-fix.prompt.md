@@ -30,5 +30,5 @@ Fix the bug the user described with this command, here, in this session.
 
 - The reproduction passes now; run the project's tests, lint and build.
 - Have the fix reviewed (**fast-review**). One that touches auth, permissions or data access: **panel-majority-vote**.
-- Commit on a branch and open a pull request (**git-workflow**). Report the cause, the fix, the test, and how you verified it.
+- Commit on a branch, open one draft pull request at the first push, and mark it ready once the fix and its test pass locally (**git-workflow**). Report the cause, the fix, the test, and how you verified it.
 - It fixes an entry in `.opencastle/KNOWN-ISSUES.md`: update or remove the entry. A cause others will hit again: record a lesson (**self-improvement**).

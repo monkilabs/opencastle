@@ -20,7 +20,7 @@ GitHub's own remote server, `https://api.githubcopilot.com/mcp/`. VS Code signs 
 - **A review is pending until submitted.** Comments added to a pending review are invisible to everyone else, and a session that ends before the submit leaves them unsent.
 - **Why a PR cannot merge:** `gh pr view 42 --json mergeStateStatus`. `BEHIND` needs a rebase onto its base, `DIRTY` has conflicts, `BLOCKED` lacks a required review or check, `UNSTABLE` has a non-required check failing.
 - **A person merges**, as git-workflow says. Stop at a reviewed PR with green checks, though both the server and `gh` offer a merge.
-- Open a draft while work remains (`gh pr create --draft`) and mark it ready when it is done (`gh pr ready 42`). `Closes #123` in the body closes the issue only when the PR merges into the default branch.
+- One task is one PR, a draft until every part is in (`gh pr create --draft`, then `gh pr ready 42`), as git-workflow says. `gh pr ready 42 --undo` turns it back into a draft for a larger rework. `Closes #123` in the body closes the issue only when the PR merges into the default branch.
 - In a review comment, a ```` ```suggestion ```` block replaces the commented lines when the author applies it. Use it for any fix that fits those lines.
 - Search allows 30 requests a minute. Narrow with `repo:` and `is:open` rather than paging.
 
@@ -43,6 +43,29 @@ The REST API returns review comments without saying which are resolved. GraphQL 
 4. Resolve it: `gh api graphql -F id=<thread id> -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }'`
 
 Done when step 1 shows every thread you fixed as resolved. A point you disagree with gets a reply and stays open for the reviewer.
+
+## CI on drafts
+
+A draft collects many pushes, so its workflows skip the expensive jobs and run them once the PR is ready:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  test:
+    if: github.event.pull_request.draft == false
+```
+
+- `ready_for_review` is not a default type: without it, marking the PR ready runs nothing until the next push.
+- A workflow that also runs on `push` or `schedule` needs `if: github.event_name != 'pull_request' || !github.event.pull_request.draft`.
+- A job that `needs` a skipped job is skipped too, unless its `if` calls `always()` or `!cancelled()`. Such a job needs the draft condition of its own.
+- A `push:` trigger on branches other than the default runs on every push to a draft. Run branch CI through `pull_request` instead.
+- A skipped job reports success to a required check. Drafts cannot merge, and marking the PR ready reruns every job on the same commit.
+- Keep a secret scan running on drafts. It takes seconds, and a pushed secret is exposed whether the PR is ready or not.
+
+Done when a push to a draft runs only what is meant to run there, and `gh pr ready` starts the rest.
 
 ## Failing checks
 

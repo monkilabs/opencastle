@@ -57,7 +57,7 @@ Independent tasks can run at the same time; a task that needs another's output w
 
 ## Deliver
 
-Run the project's tests, lint and build on the whole change, then commit on a feature branch and open a pull request (**git-workflow**). Report what each task did, how it was verified, and what is left open. Never push to `main`, and never merge your own pull request.
+Every task's commits go to one feature branch, and the task gets one pull request, opened as a draft at the first push. Tell each agent the branch in its delegation, and that it commits there and opens no pull request. Run the project's tests, lint and build on the whole change, then mark the draft ready (**git-workflow**). Report what each task did, how it was verified, and what is left open. Never push to `main`, and never merge your own pull request.
 
 ## Larger, unattended work
 

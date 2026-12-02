@@ -34,6 +34,6 @@ Implement the change the user gave with this command — a feature, a roadmap it
 
 ## 5. Deliver
 
-- Commit on a feature branch and open a pull request; never push to `main` (**git-workflow**). Link the tracker issue when there is one.
+- Commit on a feature branch, open one draft pull request at the first push, and mark it ready when every part is in and verified; never push to `main` (**git-workflow**). Link the tracker issue when there is one.
 - Report what changed (files), how you verified it, what is still open, and anything you noticed outside the task, with its file and line.
 - Something you confirmed that is true for anyone working here, such as a fix after a failure or a convention the code does not show: save it as about the project (**self-improvement**).
