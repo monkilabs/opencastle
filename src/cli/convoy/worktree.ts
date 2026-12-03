@@ -37,8 +37,12 @@ export interface WorktreeManager {
   /** Remove a worktree; its branch goes too unless `keepBranch` — kept when its work could not be merged. */
   remove(worktreePath: string, opts?: { keepBranch?: boolean }): Promise<void>
   list(): Promise<WorktreeInfo[]>
-  /** Remove every managed worktree except the paths in `except`. */
-  removeAll(opts?: { except?: string[] }): Promise<void>
+  /**
+   * Remove every managed worktree except the paths in `except` — with
+   * `owner`, only the ones whose directory is named `<owner>-…`, a convoy's
+   * own task worktrees.
+   */
+  removeAll(opts?: { except?: string[]; owner?: string }): Promise<void>
   /**
    * Commit everything in a worktree. Returns true when a commit was made.
    * Optional so a test double can leave git out entirely.
@@ -245,10 +249,16 @@ export function createWorktreeManager(repoRoot: string): WorktreeManager {
     return all.filter((w) => realOrResolved(w.path).startsWith(dir + sep))
   }
 
-  async function removeAll(opts: { except?: string[] } = {}): Promise<void> {
+  async function removeAll(opts: { except?: string[]; owner?: string } = {}): Promise<void> {
     const keep = new Set((opts.except ?? []).map(realOrResolved))
     for (const wt of await list()) {
       if (keep.has(realOrResolved(wt.path))) continue
+      // The worktrees folder belongs to the repository, not to one convoy: a
+      // convoy run from a linked checkout keeps its lock and its database in
+      // that checkout's `.opencastle/`, and its worktrees here beside every
+      // other convoy's. A resume that cleared the whole folder force-removed
+      // another live run's task worktrees, uncommitted agent work and all.
+      if (opts.owner && !basename(wt.path).startsWith(`${opts.owner}-`)) continue
       await remove(wt.path)
     }
     // A directory deleted by hand leaves its registration behind, and git then

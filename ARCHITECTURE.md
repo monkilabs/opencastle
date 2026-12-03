@@ -459,12 +459,18 @@ repository: a `git worktree add` reads every other worktree's entry, and one
 still being written by a concurrent add fails it. A git refusal over a lock is
 retried with backoff.
 
-The merge queue ([`merge.ts`](src/cli/convoy/merge.ts)) merges one worker branch
-at a time into the integration worktree. A conflict re-runs the task once, from
-the current tip, told which files moved under it. A second conflict, or any
-other merge error, fails the task and keeps its worker branch, which the summary
-names. The integration worktree is removed when the run ends; the branch is the
-result.
+The merge queue ([`merge.ts`](src/cli/convoy/merge.ts)) merges one task at a
+time into the integration worktree: the commit its checks and review looked at,
+by its id, whatever branch the agent left its checkout on. The worker branch is
+moved to that commit first, and after the merge the commit must be an ancestor
+of the run's branch, or the task fails. A worktree that changed after the
+checks — a task gate that fixes as it checks, a `post_task` hook, a moved HEAD —
+is not merged: the task fails and the later changes are committed on top of the
+kept worker branch. A conflict re-runs the task once, from the current tip,
+told which files moved under it. A second conflict, or any other merge error,
+fails the task and keeps its worker branch, which the summary names; a later
+attempt deletes that branch only once its commit is on the run's branch. The
+integration worktree is removed when the run ends; the branch is the result.
 
 ### Gates
 
@@ -623,8 +629,10 @@ runtime recorded when it started. Every task not done goes back to pending:
 failed, timed out, interrupted, or skipped because of a failure. Failed tasks
 get their retries back, interrupted ones keep theirs, and finished tasks are
 kept, as is a task whose recorded merge is still on the branch. It reuses or
-prunes the integration worktree a killed run left, removes stale task
-worktrees, and copies events missing from the NDJSON log back from SQLite.
+prunes the integration worktree a killed run left, removes its own stale task
+worktrees — not another convoy's, which a run in another checkout of the
+repository shares the folder with — and copies events missing from the NDJSON
+log back from SQLite.
 `convoy resume --dry-run` lists what would run.
 
 ### Spec options the planner does not write

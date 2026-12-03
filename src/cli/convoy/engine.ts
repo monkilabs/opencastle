@@ -21,7 +21,7 @@ import {
   BranchInUseError,
   type WorktreeManager,
 } from './worktree.js'
-import { createMergeQueue, MergeConflictError, type MergeQueue, type MergeResult } from './merge.js'
+import { ChangedAfterChecksError, createMergeQueue, MergeConflictError, type MergeQueue, type MergeResult } from './merge.js'
 import { collectFindings, recordLessons, LESSON_PATHS, type ReportedIssue, type ReportedLesson } from './findings.js'
 import type {
   TaskRecord, ConvoyStatus, ConvoyTaskStatus, GuardConfig, CircuitBreakerConfig, TaskStep, Hook,
@@ -1331,6 +1331,11 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
         return retryOrFail('failed', `Could not commit the task's work: ${firstLine((err as { stderr?: string }).stderr) || (err as Error).message}`, { kind: 'commit' })
       }
     }
+    // The commit every check below looks at, and the one that merges. Fixed
+    // here, before the gates run: anything written after this point (a gate
+    // that fixes as it checks, a post_task hook) was not scanned or reviewed,
+    // and the merge refuses it rather than taking it along.
+    const checkedCommit = wtManager.head ? await wtManager.head(wt) : null
     const changes = startSha && wtManager.changes ? await wtManager.changes(wt, startSha) : null
     const changedFiles = changes?.files ?? []
     const diff = changes?.diff ?? ''
@@ -1625,7 +1630,7 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
     if (!nothingToMerge) {
       let merged: MergeResult
       try {
-        merged = await mergeQueue.merge(wt, workerBranch, branch)
+        merged = await mergeQueue.merge(wt, workerBranch, branch, checkedCommit ? { commit: checkedCommit } : undefined)
       } catch (err) {
         const fresh = store.getTask(rec.id, convoyId) ?? rec
         if (err instanceof MergeConflictError) {
@@ -1657,7 +1662,10 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
           error: message,
           ...(conflicting ? { conflicting_files: conflicting } : {}),
         }, { convoy_id: convoyId, task_id: rec.id })
-        return fail('failed', `Merge failed (${message}); the work is kept on branch ${workerBranch}`, {
+        const said = err instanceof ChangedAfterChecksError
+          ? `Not merged: ${message}. The work, with those changes on top, is kept on branch ${workerBranch}`
+          : `Merge failed (${message}); the work is kept on branch ${workerBranch}`
+        return fail('failed', said, {
           kind: 'merge-failed',
           keepBranch: workerBranch,
           failureType: 'merge-failed',
@@ -1678,9 +1686,26 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
       events.emit('task_merged', { branch, files: changedFiles.length }, { convoy_id: convoyId, task_id: rec.id })
     }
     await cleanup()
+    // A branch kept from an earlier failed merge goes only when its work is on
+    // the convoy branch. It was deleted whenever the task next finished, on
+    // the grounds that the new attempt superseded it — including a re-run that
+    // changed nothing and merged nothing, which deleted the work the failure
+    // message had said was kept, with none of it anywhere else.
+    let keptBranch: string | null = null
     if (rec.branch && rec.branch !== workerBranch && wtManager.commitAll) {
-      // A branch kept from an earlier failed merge is superseded now.
-      try { await git(['branch', '-D', rec.branch], repoRoot) } catch { /* already gone */ }
+      keptBranch = rec.branch
+      try {
+        await git(['rev-parse', '--verify', '--quiet', `refs/heads/${rec.branch}`], repoRoot)
+      } catch {
+        keptBranch = null // already gone
+      }
+      if (keptBranch) {
+        try {
+          await git(['merge-base', '--is-ancestor', `refs/heads/${rec.branch}`, `refs/heads/${branch}`], repoRoot)
+          await git(['branch', '-D', rec.branch], repoRoot)
+          keptBranch = null
+        } catch { /* not on the convoy branch: it stays, and the summary still names it */ }
+      }
     }
 
     // ── Outputs and artifacts ──────────────────────────────────────────────
@@ -1769,7 +1794,7 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
         output: finalOutput,
         exit_code: result.exitCode,
         contract_result: JSON.stringify(contractResult),
-        branch: null,
+        branch: keptBranch,
         retry_note: null,
       })
       store.updateWorkerStatus(workerId!, 'done', { finished_at: now() })
@@ -2584,8 +2609,10 @@ export function createConvoyEngine(options: ConvoyEngineOptions): ConvoyEngine {
       await settleMergedTasks(store, events, convoyId, branch, repoRoot, progress)
       const reset = resetForResume(store, events, convoyId)
 
-      // Worktrees left by a run that died — not the integration checkout.
-      await wtManager.removeAll({ except: [checkout.path] })
+      // Worktrees left by this convoy's run that died — not the integration
+      // checkout, and not another convoy's: the folder is shared by every
+      // checkout of the repository, and one of them may be running now.
+      await wtManager.removeAll({ except: [checkout.path], owner: shortConvoyId(convoyId) })
 
       recoverNdjson(store, convoyId, ndjsonPath)
       store.updateConvoyStatus(convoyId, 'running', {})

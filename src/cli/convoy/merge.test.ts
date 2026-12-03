@@ -218,3 +218,75 @@ describe('merge - concurrency', () => {
     await expect(queue.merge(worktreePath, 'no-such-branch', featureBranch)).rejects.toBeInstanceOf(MergeError)
   })
 })
+
+// ── the commit the checks passed ─────────────────────────────────────────────
+
+describe('merge - the checked commit', () => {
+  async function commitIn(worktree: string, file: string, text: string): Promise<string> {
+    writeFileSync(join(worktree, file), text)
+    await execFile('git', ['-C', worktree, 'add', '-A'])
+    await execFile('git', ['-C', worktree, 'commit', '-qm', `add ${file}`])
+    return (await execFile('git', ['-C', worktree, 'rev-parse', 'HEAD'])).stdout.trim()
+  }
+
+  it('merges the commit when the agent ran `git checkout -b` in its worktree', async () => {
+    // Merged by name, `convoy-worker1` still pointed at the start: git said
+    // "Already up to date" and the work was reported merged, then deleted.
+    const worktreePath = await addWorktree(repoPath, 'worker1', featureBranch)
+    await execFile('git', ['-C', worktreePath, 'checkout', '-qb', 'agent/own-branch'])
+    const checked = await commitIn(worktreePath, 'work.txt', 'the work')
+
+    const result = await queue.merge(worktreePath, 'convoy-worker1', featureBranch, { commit: checked })
+
+    expect(result).toEqual({ success: true, conflicted: false, message: 'Merged successfully', commit: checked })
+    await execFile('git', ['-C', repoPath, 'merge-base', '--is-ancestor', checked, featureBranch])
+    const { stdout: onTarget } = await execFile('git', ['-C', repoPath, 'show', `${featureBranch}:work.txt`])
+    expect(onTarget).toBe('the work')
+    // The worker's branch holds the work too, so a branch kept after a failed merge is worth keeping.
+    const { stdout: tip } = await execFile('git', ['-C', repoPath, 'rev-parse', 'convoy-worker1'])
+    expect(tip.trim()).toBe(checked)
+  })
+
+  it('merges the commit from a detached HEAD', async () => {
+    const worktreePath = await addWorktree(repoPath, 'worker1', featureBranch)
+    await execFile('git', ['-C', worktreePath, 'checkout', '-q', '--detach'])
+    const checked = await commitIn(worktreePath, 'work.txt', 'detached work')
+
+    const result = await queue.merge(worktreePath, 'convoy-worker1', featureBranch, { commit: checked })
+
+    expect(result.commit).toBe(checked)
+    await execFile('git', ['-C', repoPath, 'merge-base', '--is-ancestor', checked, featureBranch])
+  })
+
+  it('refuses files written after the checks, merges nothing, and keeps everything on the worker branch', async () => {
+    const { ChangedAfterChecksError } = await import('./merge.js')
+    const worktreePath = await addWorktree(repoPath, 'worker1', featureBranch)
+    const checked = await commitIn(worktreePath, 'work.txt', 'checked\n')
+    // What a gate such as `eslint --fix`, or a post_task hook, leaves behind.
+    writeFileSync(join(worktreePath, 'work.txt'), 'checked\nfixed later\n')
+    writeFileSync(join(worktreePath, 'late.txt'), 'never scanned\n')
+
+    const attempt = queue.merge(worktreePath, 'convoy-worker1', featureBranch, { commit: checked })
+    await expect(attempt).rejects.toBeInstanceOf(ChangedAfterChecksError)
+    await expect(attempt).rejects.toThrow(/late\.txt/)
+
+    const { stdout: onTarget } = await execFile('git', ['-C', repoPath, 'ls-tree', '--name-only', featureBranch])
+    expect(onTarget).not.toContain('work.txt')
+    expect(onTarget).not.toContain('late.txt')
+    const { stdout: kept } = await execFile('git', ['-C', repoPath, 'show', 'convoy-worker1:late.txt'])
+    expect(kept).toBe('never scanned\n')
+    await execFile('git', ['-C', repoPath, 'merge-base', '--is-ancestor', checked, 'convoy-worker1'])
+  })
+
+  it('refuses a worktree whose HEAD moved after the checks', async () => {
+    const { ChangedAfterChecksError } = await import('./merge.js')
+    const worktreePath = await addWorktree(repoPath, 'worker1', featureBranch)
+    const checked = await commitIn(worktreePath, 'work.txt', 'checked\n')
+    await commitIn(worktreePath, 'hook.txt', 'committed by a hook\n')
+
+    await expect(queue.merge(worktreePath, 'convoy-worker1', featureBranch, { commit: checked }))
+      .rejects.toBeInstanceOf(ChangedAfterChecksError)
+    const { stdout: onTarget } = await execFile('git', ['-C', repoPath, 'ls-tree', '--name-only', featureBranch])
+    expect(onTarget).not.toContain('work.txt')
+  })
+})
