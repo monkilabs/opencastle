@@ -393,3 +393,21 @@ export function priorTeam(projectRoot: string): [string[], string[]] {
   for (const k of keys) for (const v of lock?.mcp[k]?.env ?? []) vars.add(v)
   return [keys, [...vars].sort()]
 }
+
+/**
+ * The integration servers the committed lock says the last compile gave this
+ * project. Only these are OpenCastle's to take back out of an MCP config: an
+ * entry under an integration's name that the project's stack never included
+ * is someone's own, however exactly it matches what this tool would write —
+ * chrome-devtools' upstream README gives, to the byte, a default an earlier
+ * release wrote. Null when there is no lock to ask, an install from before it.
+ */
+export function priorIntegrations(projectRoot: string): Set<string> | null {
+  const lock = readLock(projectRoot)
+  if (!lock?.mcp) return null
+  return new Set(
+    Object.entries(lock.mcp)
+      .filter(([, s]) => s.from.startsWith('plugin:'))
+      .map(([k]) => k),
+  )
+}

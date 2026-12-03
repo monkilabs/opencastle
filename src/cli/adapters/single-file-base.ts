@@ -1,7 +1,8 @@
 import { resolve, basename, dirname, relative, sep } from 'node:path'
 import { mkdir, writeFile, readdir, readFile, rm, rename } from 'node:fs/promises'
 import { existsSync, readdirSync, realpathSync, rmdirSync } from 'node:fs'
-import { writeManagedBlock, recordMerge } from '../managed-block.js'
+import { recordMerge } from '../managed-block.js'
+import { writeRootBlock } from '../root-files.js'
 import { TIERS, TIER_IDS, isTier, tierForAgent, type Tier } from '../tiers.js'
 import { mergeCopyResults, copyDir } from '../copy.js'
 import { scaffoldMcpConfigInto } from '../mcp.js'
@@ -83,12 +84,30 @@ function subagentName(file: string): string {
   return basename(file).replace(/\.agent\.md$|\.md$/, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-')
 }
 
+/**
+ * A `tools` line written for Claude Code itself — `Read, Grep, Bash(git:*)`,
+ * `mcp__github__get_issue` — rather than VS Code's lower-case, slashed names
+ * in a YAML list, which mean nothing to it.
+ */
+const CLAUDE_TOOLS = /^(?:[A-Z][A-Za-z]*(?:\([^)]*\))?|mcp__[\w.-]+)(?:\s*,\s*(?:[A-Z][A-Za-z]*(?:\([^)]*\))?|mcp__[\w.-]+))*$/
+/** A `model` Claude Code takes: one of its aliases, or a model id. */
+const CLAUDE_MODEL = /^(?:inherit|sonnet|opus|haiku|fable|claude-[a-z0-9.-]+)$/
+
 /** An agent file: the body, under a name and description when the assistant registers subagents. */
 function agentFile(file: string, content: string, withFrontmatter: boolean): string {
   const body = stripFrontmatter(content) + '\n'
   if (!withFrontmatter) return body
   const description = commandDescription(content) ?? subagentName(file)
-  return `---\nname: ${subagentName(file)}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
+  // An agent written for Claude Code in the first place — one `sync` kept from
+  // `.claude/agents/` (foreign-skills.ts) — keeps the tools and model it was
+  // given there. Dropping `tools` widened a subagent someone had limited to
+  // reading into one with every tool the session has.
+  const meta = parseFrontmatterMeta(content)
+  const own = [
+    meta.tools && CLAUDE_TOOLS.test(meta.tools) ? `tools: ${meta.tools}\n` : '',
+    meta.model && CLAUDE_MODEL.test(meta.model) ? `model: ${meta.model}\n` : '',
+  ].join('')
+  return `---\nname: ${subagentName(file)}\ndescription: ${JSON.stringify(description)}\n${own}---\n\n${body}`
 }
 
 /** The frontmatter `description`, or the first heading, as a command's one line. */
@@ -407,8 +426,10 @@ export function createSingleFileAdapter(
           'they are not repeated here, so they load once. ' +
           `Skills are in \`${skillsDirOf(config)}/\`; agent definitions are in \`${config.dotDir}/agents/\`.`
         : sections.join('\n')
-      const merge = await writeManagedBlock(rootPath, body)
-      recordMerge(results, rootPath, merge)
+      // Not through a link to another selected target's root file, which that
+      // target writes, nor one leading out of the project (root-files.ts).
+      const merge = await writeRootBlock(projectRoot, rootPath, body, stack?.ides, results)
+      if (merge) recordMerge(results, rootPath, merge)
     }
 
     const dotDirPath = resolve(projectRoot, config.dotDir)

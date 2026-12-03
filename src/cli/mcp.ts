@@ -437,25 +437,80 @@ export function upgradeGeneratedServers(
     const current = entryFor(serverFor(plugin, ide), ide);
     const have = canonical(existingServers[key]);
     if (have === canonical(current)) continue;
-    // Every shape an earlier release wrote: each earlier default, in the entry
-    // shape and the env-variable spelling of the time.
-    const earlier: unknown[] = [];
-    const configs = [
-      { mcpConfig: plugin.mcpConfig, envVars: plugin.envVars, tokenAuth: plugin.tokenAuth },
-      ...(plugin.previousMcpConfigs ?? []).map((p) => ({ mcpConfig: p.mcpConfig, envVars: p.envVars })),
-    ];
-    for (const cfg of configs) {
-      for (const legacyEnv of [false, true]) {
-        const old = serverFor(cfg, ide, legacyEnv);
-        earlier.push(entryFor(old, ide), entryFor(old, ide, true));
-      }
-    }
-    if (earlier.some((e) => canonical(e) === have)) {
+    if (generatedShapes(plugin, ide).has(have)) {
       existingServers[key] = current;
       upgraded.push(key);
     }
   }
   return upgraded;
+}
+
+// A record, so a target added to `IdeChoice` and not here fails to compile.
+const TARGETS: Record<IdeChoice, true> = {
+  vscode: true, cursor: true, 'claude-code': true, opencode: true, windsurf: true, codex: true, antigravity: true,
+};
+const ALL_TARGETS = Object.keys(TARGETS) as IdeChoice[];
+
+/**
+ * Every entry a release of this tool has written for `plugin` into `ide`'s
+ * config, canonicalised: the current default and each earlier one, in the
+ * entry shape and the env-variable spelling of the time.
+ */
+function generatedShapes(plugin: PluginConfig, ide: IdeChoice): Set<string> {
+  const shapes = new Set<string>();
+  if (!plugin.mcpConfig) return shapes;
+  const configs = [
+    { mcpConfig: plugin.mcpConfig, envVars: plugin.envVars, tokenAuth: plugin.tokenAuth },
+    ...(plugin.previousMcpConfigs ?? []).map((p) => ({ mcpConfig: p.mcpConfig, envVars: p.envVars })),
+  ];
+  for (const cfg of configs) {
+    for (const legacyEnv of [false, true]) {
+      const old = serverFor(cfg, ide, legacyEnv);
+      shapes.add(canonical(entryFor(old, ide)));
+      shapes.add(canonical(entryFor(old, ide, true)));
+    }
+  }
+  return shapes;
+}
+
+/**
+ * Whether an entry under an integration's server key is one this tool wrote
+ * and nobody has changed since — the only kind of entry it may take back out.
+ *
+ * The key alone used to decide it. `Sentry`, `Linear`, `chrome-devtools` are
+ * the names each server's own README suggests, so a teammate who added their
+ * own — a self-hosted URL, their own args and env — lost it on the next
+ * `sync` that found the integration outside the stack, and on `remove`, from
+ * a file the team commits, with no backup and a message that blamed the
+ * stack. An entry that reads exactly as a release generated it holds nothing
+ * of anyone's; one that differs by a single argument is theirs, as it already
+ * was for `upgradeGeneratedServers`.
+ *
+ * Without `ide` — a legacy config, in whatever shape it was written then —
+ * the shapes written for any target count.
+ */
+export function isGeneratedEntry(key: string, entry: unknown, ide?: IdeChoice): boolean {
+  const plugin = Object.values(PLUGINS).find((p) => p.mcpServerKey === key);
+  if (!plugin?.mcpConfig) return false;
+  const have = canonical(entry);
+  return (ide ? [ide] : ALL_TARGETS).some((target) => generatedShapes(plugin, target).has(have));
+}
+
+/**
+ * Whether `sync` or `remove` may take an integration's entry back out: the
+ * last compile gave the project that server (`given`, from the lock — see
+ * `priorIntegrations`) and the entry still reads as a release wrote it. With
+ * no lock to ask, the entry's shape alone decides.
+ */
+export function isOurEntry(key: string, entry: unknown, ide: IdeChoice | undefined, given?: ReadonlySet<string> | null): boolean {
+  if (given && !given.has(key)) return false;
+  return isGeneratedEntry(key, entry, ide);
+}
+
+/** VS Code inputs among `ids` that no server left in the config reads. */
+function unreadInputs(servers: unknown, ids: Iterable<string>): Set<string> {
+  const text = JSON.stringify(servers ?? {});
+  return new Set([...ids].filter((id) => !text.includes(`\${input:${id}}`)));
 }
 
 /**
@@ -686,23 +741,23 @@ export function willKeepSomethingAfterStrip(
   teamKeys: string[] = [],
   /** VS Code inputs those servers asked for. */
   teamInputs: string[] = [],
+  /** Integration servers the last compile gave the project; null with no lock. */
+  given?: ReadonlySet<string> | null,
 ): boolean {
   const containerKeys = ide
     ? [containerKeyFor(ide)]
     : ['mcp', 'servers', 'mcpServers', 'mcp_servers']
 
-  const ourServerKeys = new Set([
-    ...Object.values(PLUGINS)
-      .filter((p) => p.mcpServerKey)
-      .map((p) => p.mcpServerKey!),
-    ...teamKeys,
-  ]);
+  const team = new Set(teamKeys);
   const pluginInputIds = Object.values(PLUGINS).flatMap((p) => (p.mcpInputs ?? []).map((i) => i.id));
 
   for (const containerKey of containerKeys) {
     const servers = (parsed[containerKey] ?? {}) as Record<string, unknown>;
     for (const key of Object.keys(servers)) {
-      if (ourServerKeys.has(key)) delete servers[key];
+      // A team server is written as its layer defines it, whatever was there,
+      // so it is ours by key. An integration's is ours only if we gave it to
+      // the project and it still reads as we wrote it (see `isOurEntry`).
+      if (team.has(key) || isOurEntry(key, servers[key], ide, given)) delete servers[key];
     }
     if (Object.keys(servers).length === 0) delete parsed[containerKey];
     else parsed[containerKey] = servers;
@@ -710,8 +765,12 @@ export function willKeepSomethingAfterStrip(
 
   if (Array.isArray(parsed.inputs)) {
     // Judged after the servers came out, so an input a user's own server still
-    // reads survives the uninstall.
-    const ourInputIds = new Set([...pluginInputIds, ...ownedUnusedInputs(parsed, teamInputs)]);
+    // reads survives the uninstall — an integration's included, now that the
+    // user's own server under its name stays.
+    const ourInputIds = new Set([
+      ...unreadInputs(parsed.servers, pluginInputIds),
+      ...ownedUnusedInputs(parsed, teamInputs),
+    ]);
     const kept = (parsed.inputs as McpInput[]).filter((i) => !ourInputIds.has(i.id));
     if (kept.length > 0) parsed.inputs = kept;
     else delete parsed.inputs;
@@ -726,8 +785,9 @@ export async function stripManagedMcpServers(
   createdByUs = false,
   teamKeys: string[] = [],
   teamInputs: string[] = [],
+  given?: ReadonlySet<string> | null,
 ): Promise<'deleted' | 'stripped' | 'absent' | 'unreadable'> {
-  return stripConfigAt(projectRoot, getMcpConfigRelPath(ide), ide, createdByUs, teamKeys, teamInputs);
+  return stripConfigAt(projectRoot, getMcpConfigRelPath(ide), ide, createdByUs, teamKeys, teamInputs, given);
 }
 
 /**
@@ -756,11 +816,12 @@ export async function retireLegacyMcpConfig(
   createdByUs = false,
   teamKeys: string[] = [],
   teamInputs: string[] = [],
+  given?: ReadonlySet<string> | null,
 ): Promise<'deleted' | 'stripped' | 'absent' | 'unreadable'> {
   const rel = LEGACY_MCP_CONFIGS[ide];
   if (!rel) return 'absent';
   // No `ide`: the legacy file is in the shape it was written in, not today's.
-  return stripConfigAt(projectRoot, rel, undefined, createdByUs, teamKeys, teamInputs);
+  return stripConfigAt(projectRoot, rel, undefined, createdByUs, teamKeys, teamInputs, given);
 }
 
 async function stripConfigAt(
@@ -770,6 +831,7 @@ async function stripConfigAt(
   createdByUs: boolean,
   teamKeys: string[],
   teamInputs: string[],
+  given: ReadonlySet<string> | null | undefined,
 ): Promise<'deleted' | 'stripped' | 'absent' | 'unreadable'> {
   const destPath = resolve(projectRoot, rel);
   if (!existsSync(destPath)) return 'absent';
@@ -793,7 +855,7 @@ async function stripConfigAt(
   // A copy to compare against: `willKeepSomethingAfterStrip` edits `parsed` in
   // place, so this is the only record of what the file said before.
   const untouched = JSON.stringify(parsed);
-  const keepsSomething = willKeepSomethingAfterStrip(parsed, ide, teamKeys, teamInputs);
+  const keepsSomething = willKeepSomethingAfterStrip(parsed, ide, teamKeys, teamInputs, given);
 
   // Nothing of ours was in there, so there is nothing to do — and in particular
   // nothing to delete.
@@ -837,7 +899,10 @@ async function stripConfigAt(
 export interface RebuildOutcome {
   /** Integration servers moved to the current default. */
   upgraded: string[];
-  /** Integration servers the stack no longer includes, deleted. */
+  /**
+   * Integration servers the stack no longer includes, deleted — only entries
+   * still as a release wrote them; a changed one under the same key is kept.
+   */
   removed: string[];
   /** Team servers written or rewritten to match their layer. */
   teamWritten: string[];
@@ -851,6 +916,8 @@ export async function rebuildMcpConfig(
   stack: StackConfig,
   repoInfo?: RepoInfo,
   team?: TeamMcpPlan,
+  /** Integration servers the last compile gave the project, from the lock; null with no lock. */
+  given?: ReadonlySet<string> | null,
 ): Promise<RebuildOutcome> {
   const destRelPath = getMcpConfigRelPath(ide);
   const destPath = resolve(projectRoot, destRelPath);
@@ -903,6 +970,11 @@ export async function rebuildMcpConfig(
   const removed: string[] = [];
   for (const key of Object.keys(existingServers)) {
     if (allPluginServerKeys.has(key) && !includedServers.has(key) && !teamOwned.has(key)) {
+      // Only one we gave the project, still exactly as we wrote it. One under
+      // the same name that differs is a person's — their own server, or ours
+      // tuned since — and deleting it lost their URL, args and env without a
+      // backup; one the stack never included is theirs however it reads.
+      if (!isOurEntry(key, existingServers[key], ide, given)) continue;
       delete existingServers[key];
       removed.push(key);
     }
@@ -933,9 +1005,12 @@ export async function rebuildMcpConfig(
         }
       }
     }
-    if (removedInputIds.size > 0) {
+    // Not one a server still in the file reads: a person's own server kept
+    // under an integration's name above may use the integration's input.
+    const unread = unreadInputs(existingServers, removedInputIds);
+    if (unread.size > 0) {
       const existingInputs = (existing.inputs as McpInput[]) ?? [];
-      const filteredInputs = existingInputs.filter((i) => !removedInputIds.has(i.id));
+      const filteredInputs = existingInputs.filter((i) => !unread.has(i.id));
       if (filteredInputs.length > 0) {
         existing.inputs = filteredInputs;
       } else {

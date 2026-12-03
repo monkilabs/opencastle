@@ -10,7 +10,7 @@ import { LESSON_RULES } from './lessons-rules.js'
 import { stripManagedBlockFromFile, predictStripFile } from './managed-block.js'
 import { resolveManagedPaths, ownerOf, removeOwnedFiles } from './managed-paths.js'
 import { stripManagedMcpServers, getMcpConfigRelPath, willKeepSomethingAfterStrip, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
-import { priorTeam } from './lock.js'
+import { priorTeam, priorIntegrations } from './lock.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import type { CliContext, IdeChoice } from './types.js'
 import { whyLeftAlone } from './unreadable-report.js'
@@ -111,7 +111,7 @@ async function previewCoOwned(
       const parsed = parseMcpConfigText(await readFile(abs, 'utf8'), p)
       // Captured before the predicate runs — it edits `parsed` in place.
       const untouched = JSON.stringify(parsed)
-      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot))
+      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
       tookAnything = JSON.stringify(parsed) !== untouched
     } catch {
       // Unreadable JSON is left alone entirely, so it certainly survives.
@@ -395,6 +395,7 @@ export default async function remove({ args }: CliContext): Promise<void> {
       ide,
       createdConfigs.has(getMcpConfigRelPath(ide)),
       ...priorTeam(projectRoot),
+      priorIntegrations(projectRoot),
     )
     if (outcome === 'deleted') removed++
     else if (outcome === 'stripped') stripped++
@@ -403,7 +404,7 @@ export default async function remove({ args }: CliContext): Promise<void> {
     if (mcpParent !== projectRoot) parents.add(mcpParent)
     const legacyRel = LEGACY_MCP_CONFIGS[ide]
     if (legacyRel) {
-      const legacy = await retireLegacyMcpConfig(projectRoot, ide, createdConfigs.has(legacyRel), ...priorTeam(projectRoot))
+      const legacy = await retireLegacyMcpConfig(projectRoot, ide, createdConfigs.has(legacyRel), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
       if (legacy === 'deleted') removed++
       else if (legacy === 'stripped') stripped++
       else if (legacy === 'unreadable') unreadable.push(legacyRel)
