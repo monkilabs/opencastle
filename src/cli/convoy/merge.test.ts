@@ -262,7 +262,7 @@ describe('merge - the checked commit', () => {
     const { ChangedAfterChecksError } = await import('./merge.js')
     const worktreePath = await addWorktree(repoPath, 'worker1', featureBranch)
     const checked = await commitIn(worktreePath, 'work.txt', 'checked\n')
-    // What a gate such as `eslint --fix`, or a post_task hook, leaves behind.
+    // What a post_task hook that writes files leaves behind, after the checks.
     writeFileSync(join(worktreePath, 'work.txt'), 'checked\nfixed later\n')
     writeFileSync(join(worktreePath, 'late.txt'), 'never scanned\n')
 

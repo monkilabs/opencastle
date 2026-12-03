@@ -225,7 +225,7 @@ export function createMergeQueue(
     throw new ChangedAfterChecksError(
       changed,
       changed.length > 0
-        ? `files changed after the task's checks ran, so nothing was merged: ${listed} (a gate or a post_task hook wrote them)`
+        ? `files changed after the task's checks ran, so nothing was merged: ${listed}. Something run after the secret scan and review wrote them, most likely a post_task hook; a command that fixes files belongs in the task's gates, whose changes are checked and merged with the work`
         : `the worktree moved from ${checked.slice(0, 12)} to ${head.slice(0, 12)} after the task's checks ran, so nothing was merged`,
     )
   }

@@ -224,23 +224,111 @@ describe('what merges is the commit the checks passed', () => {
     git('merge-base', '--is-ancestor', taskRow(result.convoyId, 'a').merged_commit!, result.branch!)
   })
 
-  it('fails a task when a gate changed files after the commit it checked, merges none of it, and keeps it all', async () => {
-    // A gate that fixes as it checks: what it wrote was never scanned or
-    // reviewed, and used to go to the branch with the rest.
+  it('merges what a task’s gate fixed, as part of the work', async () => {
+    // A gate that fixes as it checks, `eslint --fix` or `prettier --write`.
+    // Its changes were left out of the commit the checks passed, and every
+    // task whose gates formatted anything failed at the merge.
     const adapter = stubAdapter(writesOwnFile)
     const result = await engine({
       spec: spec([{ id: 'a', files: ['a.txt'], gates: ['node -e "require(\'fs\').appendFileSync(\'a.txt\', \'fixed by the gate\\n\')"'] }]),
       adapter,
     }).run()
 
+    expect(result.status, whyNotDone(result.convoyId)).toBe('done')
+    expect(git('show', `${result.branch!}:a.txt`)).toBe('a\nfixed by the gate')
+    git('merge-base', '--is-ancestor', taskRow(result.convoyId, 'a').merged_commit!, result.branch!)
+  }, 30_000)
+
+  it('scans what a gate wrote before it merges', async () => {
+    const token = 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789AB'
+    const adapter = stubAdapter(writesOwnFile)
+    const result = await engine({
+      spec: spec(
+        [{ id: 'a', files: ['a.txt'], gates: [`node -e "require('fs').writeFileSync('gen.ts', 'export const t = \\"${token}\\"\\n')"`] }],
+        { defaults: { review: 'none', built_in_gates: { secret_scan: true } } },
+      ),
+      adapter,
+    }).run()
+
+    expect(result.status).toBe('failed')
+    const row = taskRow(result.convoyId, 'a')
+    expect(row.status).toBe('gate-failed')
+    expect(row.output).toContain('secret_scan')
+    expect(filesOn(result.branch!)).not.toContain('gen.ts')
+  }, 30_000)
+
+  it('does not merge a file a post_task hook wrote after the checks, keeps it, and says where a fix belongs', async () => {
+    const adapter = stubAdapter(writesOwnFile)
+    const result = await engine({
+      spec: spec([{
+        id: 'a',
+        files: ['a.txt'],
+        hooks: [{ type: 'command', on: 'post_task', command: 'node -e "require(\'fs\').writeFileSync(\'late.txt\', \'unchecked\\n\')"' }],
+      }]),
+      adapter,
+    }).run()
+
     expect(result.status).toBe('failed')
     expect(filesOn(result.branch!)).not.toContain('a.txt')
     const row = taskRow(result.convoyId, 'a')
-    expect(row.output).toContain('a.txt')
-    expect(row.output).toContain('after the task')
+    expect(row.output).toContain('late.txt')
+    expect(row.output).toContain('post_task hook')
+    expect(row.output).toContain('task\'s gates')
     const kept = result.keptBranches?.find((k) => k.taskId === 'a')
     expect(kept).toBeDefined()
-    expect(git('show', `${kept!.branch}:a.txt`)).toBe('a\nfixed by the gate')
+    expect(git('show', `${kept!.branch}:late.txt`)).toBe('unchecked')
+    expect(git('show', `${kept!.branch}:a.txt`)).toBe('a')
+  }, 30_000)
+
+  it('stops a task whose agent switched to another base, before anything checks it, and keeps the work', async () => {
+    // `git switch -c x <older commit>`: the diff from the task's start would
+    // undo everything since, and the merge would bring something else.
+    writeFileSync(join(repo, 'later.txt'), 'later\n')
+    git('add', '-A')
+    git('commit', '-qm', 'later')
+    const adapter = stubAdapter((task, options) => {
+      execFileSync('git', ['switch', '-qc', `agent/${task.id}`, 'HEAD~1'], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      execFileSync('git', ['add', '-A'], { cwd: options.cwd! })
+      execFileSync('git', ['commit', '-qm', `agent work on ${task.id}`], { cwd: options.cwd! })
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const result = await engine({
+      spec: spec([{ id: 'a', files: ['a.txt'], gates: ['node -e "process.exit(0)"'] }], { defaults: { review: 'none', built_in_gates: { secret_scan: true } } }),
+      adapter,
+    }).run()
+
+    expect(result.status).toBe('failed')
+    const row = taskRow(result.convoyId, 'a')
+    expect(row.output).toContain('not built on the task')
+    expect(filesOn(result.branch!)).toEqual(['.gitignore', 'README.md', 'later.txt'])
+    const kept = result.keptBranches?.find((k) => k.taskId === 'a')
+    expect(kept).toBeDefined()
+    expect(git('show', `${kept!.branch}:a.txt`)).toBe('a')
+    // Stopped before its gates: none of them ran.
+    const log = readFileSync(result.logPath!, 'utf8')
+    expect(log).not.toContain('"type":"gate_result"')
+  }, 30_000)
+
+  it('removes a branch the agent made once its work is merged, and never one that was there before', async () => {
+    git('branch', 'feature/theirs')
+    const adapter = stubAdapter((task, options) => {
+      execFileSync('git', ['checkout', '-qb', `agent/${task.id}`], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const theirs = stubAdapter((task, options) => {
+      execFileSync('git', ['checkout', '-q', 'feature/theirs'], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const first = await engine({ spec: spec([{ id: 'a', files: ['a.txt'] }]), adapter }).run()
+    expect(first.status, whyNotDone(first.convoyId)).toBe('done')
+    expect(git('branch', '--list', 'agent/a')).toBe('')
+
+    const second = await engine({ spec: spec([{ id: 'b', files: ['b.txt'] }]), adapter: theirs }).run()
+    expect(second.status, whyNotDone(second.convoyId)).toBe('done')
+    expect(git('branch', '--list', 'feature/theirs')).not.toBe('')
   }, 30_000)
 })
 

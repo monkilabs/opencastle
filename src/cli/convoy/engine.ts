@@ -1194,6 +1194,16 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
     }
     const wt: string = worktreePath
     const startSha = wtManager.head ? await wtManager.head(wt) : null
+    // The branches there are before the agent runs, so one it makes for itself
+    // ("branch first" is a common project rule) can be told from the user's.
+    const branchesBefore = new Set<string>()
+    if (wtManager.commitAll) {
+      try {
+        for (const name of (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], repoRoot)).split('\n')) {
+          if (name.trim()) branchesBefore.add(name.trim())
+        }
+      } catch { /* none known: no branch of the agent's is removed */ }
+    }
 
     store.insertWorker({
       id: workerId,
@@ -1331,14 +1341,41 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
         return retryOrFail('failed', `Could not commit the task's work: ${firstLine((err as { stderr?: string }).stderr) || (err as Error).message}`, { kind: 'commit' })
       }
     }
-    // The commit every check below looks at, and the one that merges. Fixed
-    // here, before the gates run: anything written after this point (a gate
-    // that fixes as it checks, a post_task hook) was not scanned or reviewed,
-    // and the merge refuses it rather than taking it along.
-    const checkedCommit = wtManager.head ? await wtManager.head(wt) : null
-    const changes = startSha && wtManager.changes ? await wtManager.changes(wt, startSha) : null
-    const changedFiles = changes?.files ?? []
-    const diff = changes?.diff ?? ''
+    // The commit every check below looks at, and the one that merges. Taken
+    // again after the task's gates, which may fix what they check; anything
+    // written after that (a post_task hook) was not scanned or reviewed, and
+    // the merge refuses it rather than taking it along.
+    let checkedCommit = wtManager.head ? await wtManager.head(wt) : null
+    let changes = startSha && wtManager.changes ? await wtManager.changes(wt, startSha) : null
+    // What the agent itself changed: the no-op gate's question, which a
+    // formatter run as a gate must not answer for it.
+    const agentChanges = changes
+    let changedFiles = changes?.files ?? []
+    let diff = changes?.diff ?? ''
+
+    // ── Built on the task's starting point ──────────────────────────────────
+    // An agent that checked out another base (`git switch -c x origin/main`)
+    // left a commit whose diff from the start undoes everything merged since:
+    // the review would judge that, and the merge would bring something else.
+    // Stopped here, before any gate or review is spent on it, with the work
+    // kept on the worker branch.
+    if (startSha && checkedCommit && checkedCommit !== startSha && wtManager.commitAll) {
+      let onBase = true
+      try {
+        await git(['merge-base', '--is-ancestor', startSha, checkedCommit], wt)
+      } catch {
+        onBase = false
+      }
+      if (!onBase) {
+        const kept = workerBranchName(workerId)
+        try { await git(['update-ref', `refs/heads/${kept}`, checkedCommit], wt) } catch { /* the message still names it */ }
+        return fail(
+          'failed',
+          `Not merged: the agent's commit ${checkedCommit.slice(0, 12)} is not built on the task's starting point ${startSha.slice(0, 12)} — it switched to another base. The work is kept on branch ${kept}`,
+          { kind: 'off-base', keepBranch: kept, failureType: 'off-base' },
+        )
+      }
+    }
 
     // ── Per-task gates from the spec ────────────────────────────────────────
     const taskGates = parseJsonList(rec.gates)
@@ -1359,6 +1396,26 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
       }
     }
 
+    // A gate that fixes as it checks — `eslint --fix`, `prettier --write` — made
+    // changes that belong to the work. Committed now, so the secret scan, the
+    // review and the merge below all see the same thing: the change as it will
+    // land. Leaving them out of the checked commit failed every task whose
+    // gates formatted anything.
+    if (taskGates.length > 0 && wtManager.commitAll) {
+      let committed = false
+      try {
+        committed = await wtManager.commitAll(wt, `convoy(${rec.id}): what its gates changed`)
+      } catch (err) {
+        return retryOrFail('failed', `Could not commit what the task's gates changed: ${firstLine((err as { stderr?: string }).stderr) || (err as Error).message}`, { kind: 'commit' })
+      }
+      if (committed) {
+        checkedCommit = wtManager.head ? await wtManager.head(wt) : null
+        changes = startSha && wtManager.changes ? await wtManager.changes(wt, startSha) : null
+        changedFiles = changes?.files ?? []
+        diff = changes?.diff ?? ''
+      }
+    }
+
     const builtInGates = spec.defaults?.built_in_gates
     const contractResult = validateOutput(rec.agent, result.output)
 
@@ -1368,7 +1425,7 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
     if (files.length > 0 && (builtInGates ? builtInGates.no_op !== false : true)) {
       const noOp = noOpGate({
         declaredFiles: files,
-        changedFiles: changes ? changedFiles : null,
+        changedFiles: agentChanges ? agentChanges.files : null,
         agent: rec.agent,
         contractData: contractResult.data,
       })
@@ -1625,6 +1682,16 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
 
     // ── Merge ───────────────────────────────────────────────────────────────
     const workerBranch = workerBranchName(workerId)
+    // A branch the agent made and left its checkout on: once its commit is on
+    // the convoy branch it is only clutter, one per task, in the user's
+    // repository. One that was there before the task is never touched.
+    let agentBranch: string | null = null
+    if (wtManager.commitAll) {
+      try {
+        const name = (await git(['symbolic-ref', '--quiet', '--short', 'HEAD'], wt)).trim()
+        if (name && name !== workerBranch && !branchesBefore.has(name)) agentBranch = name
+      } catch { /* detached: no branch of its own */ }
+    }
     const nothingToMerge = changes !== null && changedFiles.length === 0
     const finalOutput = redactSecrets(result.output).text
     if (!nothingToMerge) {
@@ -1686,6 +1753,12 @@ async function runConvoy(ctx: RunContext): Promise<ConvoyResult> {
       events.emit('task_merged', { branch, files: changedFiles.length }, { convoy_id: convoyId, task_id: rec.id })
     }
     await cleanup()
+    if (agentBranch) {
+      try {
+        await git(['merge-base', '--is-ancestor', `refs/heads/${agentBranch}`, `refs/heads/${branch}`], repoRoot)
+        await git(['branch', '-D', agentBranch], repoRoot)
+      } catch { /* not all of it is on the convoy branch: it stays */ }
+    }
     // A branch kept from an earlier failed merge goes only when its work is on
     // the convoy branch. It was deleted whenever the task next finished, on
     // the grounds that the new attempt superseded it — including a re-run that
