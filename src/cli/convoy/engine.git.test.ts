@@ -11,7 +11,7 @@ import { tmpdir, hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { createConvoyEngine, defaultBranchName, type ConvoyEngineOptions } from './engine.js'
+import { createConvoyEngine, defaultBranchName, shortConvoyId, type ConvoyEngineOptions } from './engine.js'
 import { createConvoyStore } from './store.js'
 import { createWorktreeManager, ensureRootWorktree, listAllWorktrees, type WorktreeManager } from './worktree.js'
 import { _resetAllowlistCache, _setAllowlistConfigPath } from './gates.js'
@@ -195,6 +195,143 @@ describe('the change is committed before anything checks it', () => {
   })
 })
 
+describe('what merges is the commit the checks passed', () => {
+  function taskRow(convoyId: string, id: string) {
+    const store = createConvoyStore(join(repo, '.opencastle', 'convoy.db'))
+    try {
+      return store.getTask(id, convoyId)!
+    } finally {
+      store.close()
+    }
+  }
+
+  it('merges the work of an agent that ran `git checkout -b` in its worktree', async () => {
+    // A rule like "branch first, never commit to main" makes an agent do this.
+    // The engine merged `convoy-<id>` by name, still at the task's starting
+    // commit: "Already up to date", the task done with a merged_commit the
+    // branch did not have, and the worktree and its commits removed.
+    const adapter = stubAdapter((task, options) => {
+      execFileSync('git', ['checkout', '-qb', `agent/${task.id}`], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      execFileSync('git', ['add', '-A'], { cwd: options.cwd! })
+      execFileSync('git', ['commit', '-qm', `agent work on ${task.id}`], { cwd: options.cwd! })
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const result = await engine({ spec: spec([{ id: 'a', files: ['a.txt'] }]), adapter }).run()
+
+    expect(result.status, whyNotDone(result.convoyId)).toBe('done')
+    expect(filesOn(result.branch!)).toContain('a.txt')
+    git('merge-base', '--is-ancestor', taskRow(result.convoyId, 'a').merged_commit!, result.branch!)
+  })
+
+  it('merges what a task’s gate fixed, as part of the work', async () => {
+    // A gate that fixes as it checks, `eslint --fix` or `prettier --write`.
+    // Its changes were left out of the commit the checks passed, and every
+    // task whose gates formatted anything failed at the merge.
+    const adapter = stubAdapter(writesOwnFile)
+    const result = await engine({
+      spec: spec([{ id: 'a', files: ['a.txt'], gates: ['node -e "require(\'fs\').appendFileSync(\'a.txt\', \'fixed by the gate\\n\')"'] }]),
+      adapter,
+    }).run()
+
+    expect(result.status, whyNotDone(result.convoyId)).toBe('done')
+    expect(git('show', `${result.branch!}:a.txt`)).toBe('a\nfixed by the gate')
+    git('merge-base', '--is-ancestor', taskRow(result.convoyId, 'a').merged_commit!, result.branch!)
+  }, 30_000)
+
+  it('scans what a gate wrote before it merges', async () => {
+    const token = 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789AB'
+    const adapter = stubAdapter(writesOwnFile)
+    const result = await engine({
+      spec: spec(
+        [{ id: 'a', files: ['a.txt'], gates: [`node -e "require('fs').writeFileSync('gen.ts', 'export const t = \\"${token}\\"\\n')"`] }],
+        { defaults: { review: 'none', built_in_gates: { secret_scan: true } } },
+      ),
+      adapter,
+    }).run()
+
+    expect(result.status).toBe('failed')
+    const row = taskRow(result.convoyId, 'a')
+    expect(row.status).toBe('gate-failed')
+    expect(row.output).toContain('secret_scan')
+    expect(filesOn(result.branch!)).not.toContain('gen.ts')
+  }, 30_000)
+
+  it('does not merge a file a post_task hook wrote after the checks, keeps it, and says where a fix belongs', async () => {
+    const adapter = stubAdapter(writesOwnFile)
+    const result = await engine({
+      spec: spec([{
+        id: 'a',
+        files: ['a.txt'],
+        hooks: [{ type: 'command', on: 'post_task', command: 'node -e "require(\'fs\').writeFileSync(\'late.txt\', \'unchecked\\n\')"' }],
+      }]),
+      adapter,
+    }).run()
+
+    expect(result.status).toBe('failed')
+    expect(filesOn(result.branch!)).not.toContain('a.txt')
+    const row = taskRow(result.convoyId, 'a')
+    expect(row.output).toContain('late.txt')
+    expect(row.output).toContain('post_task hook')
+    expect(row.output).toContain('task\'s gates')
+    const kept = result.keptBranches?.find((k) => k.taskId === 'a')
+    expect(kept).toBeDefined()
+    expect(git('show', `${kept!.branch}:late.txt`)).toBe('unchecked')
+    expect(git('show', `${kept!.branch}:a.txt`)).toBe('a')
+  }, 30_000)
+
+  it('stops a task whose agent switched to another base, before anything checks it, and keeps the work', async () => {
+    // `git switch -c x <older commit>`: the diff from the task's start would
+    // undo everything since, and the merge would bring something else.
+    writeFileSync(join(repo, 'later.txt'), 'later\n')
+    git('add', '-A')
+    git('commit', '-qm', 'later')
+    const adapter = stubAdapter((task, options) => {
+      execFileSync('git', ['switch', '-qc', `agent/${task.id}`, 'HEAD~1'], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      execFileSync('git', ['add', '-A'], { cwd: options.cwd! })
+      execFileSync('git', ['commit', '-qm', `agent work on ${task.id}`], { cwd: options.cwd! })
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const result = await engine({
+      spec: spec([{ id: 'a', files: ['a.txt'], gates: ['node -e "process.exit(0)"'] }], { defaults: { review: 'none', built_in_gates: { secret_scan: true } } }),
+      adapter,
+    }).run()
+
+    expect(result.status).toBe('failed')
+    const row = taskRow(result.convoyId, 'a')
+    expect(row.output).toContain('not built on the task')
+    expect(filesOn(result.branch!)).toEqual(['.gitignore', 'README.md', 'later.txt'])
+    const kept = result.keptBranches?.find((k) => k.taskId === 'a')
+    expect(kept).toBeDefined()
+    expect(git('show', `${kept!.branch}:a.txt`)).toBe('a')
+    // Stopped before its gates: none of them ran.
+    const log = readFileSync(result.logPath!, 'utf8')
+    expect(log).not.toContain('"type":"gate_result"')
+  }, 30_000)
+
+  it('removes a branch the agent made once its work is merged, and never one that was there before', async () => {
+    git('branch', 'feature/theirs')
+    const adapter = stubAdapter((task, options) => {
+      execFileSync('git', ['checkout', '-qb', `agent/${task.id}`], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const theirs = stubAdapter((task, options) => {
+      execFileSync('git', ['checkout', '-q', 'feature/theirs'], { cwd: options.cwd! })
+      writeFileSync(join(options.cwd!, `${task.id}.txt`), `${task.id}\n`)
+      return { success: true, output: 'done', exitCode: 0 }
+    })
+    const first = await engine({ spec: spec([{ id: 'a', files: ['a.txt'] }]), adapter }).run()
+    expect(first.status, whyNotDone(first.convoyId)).toBe('done')
+    expect(git('branch', '--list', 'agent/a')).toBe('')
+
+    const second = await engine({ spec: spec([{ id: 'b', files: ['b.txt'] }]), adapter: theirs }).run()
+    expect(second.status, whyNotDone(second.convoyId)).toBe('done')
+    expect(git('branch', '--list', 'feature/theirs')).not.toBe('')
+  }, 30_000)
+})
+
 describe('symlinks out of the repository', () => {
   function taskRow(convoyId: string, id: string) {
     const store = createConvoyStore(join(repo, '.opencastle', 'convoy.db'))
@@ -364,6 +501,95 @@ describe('resume', () => {
     expect(result.branch).toBe(branch)
     expect(filesOn(branch)).toContain('a.txt')
     expect((await listAllWorktrees(repo)).map((w) => w.path)).toEqual([repo])
+  })
+
+  it('from a linked checkout, leaves another convoy’s worktrees alone and clears only its own', async () => {
+    // A linked checkout has its own `.opencastle/` — its own lock and
+    // database — but the worktrees folder is the main repository's, shared.
+    // Resume cleared the whole folder: a convoy running in the main checkout
+    // lost a task worktree, uncommitted agent work and all.
+    const linked = realpathSync(mkdtempSync(join(tmpdir(), 'convoy-linked-')))
+    rmSync(linked, { recursive: true })
+    git('worktree', 'add', '-q', linked, '-b', 'feature', 'main')
+    try {
+      const manager = createWorktreeManager(repo)
+      // Another convoy, live, in the main checkout.
+      const theirs = await manager.create('ffffff-their-task-1', 'main')
+      writeFileSync(join(theirs, 'wip.txt'), 'uncommitted agent work\n')
+      // This convoy's own, left behind when its run died.
+      const convoyId = 'convoy-linked'
+      const mine = await manager.create(`${shortConvoyId(convoyId)}-a-1`, 'main')
+
+      const branch = 'convoy/linked-run'
+      git('branch', branch, 'main')
+      mkdirSync(join(linked, '.opencastle'), { recursive: true })
+      const store = createConvoyStore(join(linked, '.opencastle', 'convoy.db'))
+      store.insertConvoy({ id: convoyId, name: 'Linked', spec_hash: 'x', status: 'failed', branch, base_ref: 'feature', created_at: new Date().toISOString(), spec_yaml: 'name: l' })
+      store.insertTask({ id: 'a', convoy_id: convoyId, phase: 0, prompt: 'Do a', agent: 'developer', adapter: null, model: null, timeout_ms: 30_000, status: 'running', retries: 0, max_retries: 0, files: JSON.stringify(['a.txt']), depends_on: null, gates: null })
+      store.close()
+
+      const result = await engine({ basePath: linked, spec: spec([{ id: 'a', files: ['a.txt'] }]), adapter: stubAdapter(writesOwnFile) }).resume(convoyId)
+
+      expect(result.status, whyNotDone(convoyId)).toBe('done')
+      expect(readFileSync(join(theirs, 'wip.txt'), 'utf8')).toBe('uncommitted agent work\n')
+      expect(git('branch', '--list', 'convoy-ffffff-their-task-1')).not.toBe('')
+      expect(existsSync(mine)).toBe(false)
+    } finally {
+      try { git('worktree', 'remove', '--force', linked) } catch { /* already gone */ }
+      rmSync(linked, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps a branch kept after a failed merge when the re-run merges nothing', async () => {
+    // The task's next finish deleted the kept branch as "superseded", also
+    // when the re-run changed nothing: the work the failure message said was
+    // kept, gone, and none of it on the convoy branch.
+    const convoyId = 'convoy-kept'
+    const branch = 'convoy/kept-run'
+    git('branch', branch, 'main')
+    git('branch', 'convoy-kept-b-1', 'main')
+    const keptTip = (() => {
+      const wt = join(repo, '..', `${repo.split('/').pop()}-kept`)
+      git('worktree', 'add', '-q', wt, 'convoy-kept-b-1')
+      writeFileSync(join(wt, 'b.txt'), 'the kept work\n')
+      execFileSync('git', ['add', '-A'], { cwd: wt })
+      execFileSync('git', ['commit', '-qm', 'b'], { cwd: wt })
+      const tip = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: wt, encoding: 'utf8' }).trim()
+      git('worktree', 'remove', '--force', wt)
+      return tip
+    })()
+    mkdirSync(join(repo, '.opencastle'), { recursive: true })
+    const store = createConvoyStore(join(repo, '.opencastle', 'convoy.db'))
+    store.insertConvoy({ id: convoyId, name: 'Kept', spec_hash: 'x', status: 'failed', branch, base_ref: 'main', created_at: new Date().toISOString(), spec_yaml: 'name: k' })
+    store.insertTask({ id: 'b', convoy_id: convoyId, phase: 0, prompt: 'Do b', agent: 'developer', adapter: null, model: null, timeout_ms: 30_000, status: 'failed', retries: 0, max_retries: 0, files: JSON.stringify([]), depends_on: null, gates: null })
+    store.updateTaskStatus('b', convoyId, 'failed', { branch: 'convoy-kept-b-1' })
+    store.close()
+
+    const nothing = stubAdapter(() => ({ success: true, output: 'nothing to do', exitCode: 0 }))
+    const result = await engine({ spec: spec([{ id: 'b' }]), adapter: nothing }).resume(convoyId)
+
+    expect(result.status, whyNotDone(convoyId)).toBe('done')
+    expect(git('rev-parse', 'convoy-kept-b-1')).toBe(keptTip)
+    expect(result.keptBranches).toEqual([{ taskId: 'b', branch: 'convoy-kept-b-1' }])
+  })
+
+  it('deletes a kept branch once its work is on the convoy branch', async () => {
+    const convoyId = 'convoy-landed'
+    const branch = 'convoy/landed-run'
+    git('branch', branch, 'main')
+    git('branch', 'convoy-landed-b-1', 'main')
+    mkdirSync(join(repo, '.opencastle'), { recursive: true })
+    const store = createConvoyStore(join(repo, '.opencastle', 'convoy.db'))
+    store.insertConvoy({ id: convoyId, name: 'Landed', spec_hash: 'x', status: 'failed', branch, base_ref: 'main', created_at: new Date().toISOString(), spec_yaml: 'name: l' })
+    store.insertTask({ id: 'b', convoy_id: convoyId, phase: 0, prompt: 'Do b', agent: 'developer', adapter: null, model: null, timeout_ms: 30_000, status: 'failed', retries: 0, max_retries: 0, files: JSON.stringify(['b.txt']), depends_on: null, gates: null })
+    store.updateTaskStatus('b', convoyId, 'failed', { branch: 'convoy-landed-b-1' })
+    store.close()
+
+    const result = await engine({ spec: spec([{ id: 'b', files: ['b.txt'] }]), adapter: stubAdapter(writesOwnFile) }).resume(convoyId)
+
+    expect(result.status, whyNotDone(convoyId)).toBe('done')
+    expect(git('branch', '--list', 'convoy-landed-b-1')).toBe('')
+    expect(result.keptBranches).toEqual([])
   })
 })
 

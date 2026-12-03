@@ -8,7 +8,8 @@ import { copyDir, mergeCopyResults } from '../copy.js'
 import { scaffoldMcpConfigInto } from '../mcp.js'
 import type { CopyResults, DoctorCheck, IdeChoice, ManagedPaths, RepoInfo, StackConfig } from '../types.js'
 import { splitFrontmatter, parseFrontmatterString } from './frontmatter.js'
-import { writeManagedBlock, recordMerge } from '../managed-block.js'
+import { recordMerge } from '../managed-block.js'
+import { writeRootBlock } from '../root-files.js'
 import { SHARED_PHASE_FILE, inlineSharedPhase, pointAtWorkflows, readSharedPhase } from './workflows.js'
 
 /**
@@ -314,8 +315,8 @@ export function createRulesDirAdapter(config: RulesDirConfig): RulesDirAdapter {
     const shared = sharedRootFile(stack?.ides)
     const rootFile = resolve(projectRoot, rootRulesFile)
     {
-      const merge = await writeManagedBlock(rootFile, rootIntro(shared))
-      recordMerge(results, rootFile, merge)
+      const merge = await writeRootBlock(projectRoot, rootFile, rootIntro(shared), stack?.ides, results)
+      if (merge) recordMerge(results, rootFile, merge)
     }
 
     const rulesRoot = resolve(projectRoot, configDir, 'rules')
@@ -356,14 +357,14 @@ export function createRulesDirAdapter(config: RulesDirConfig): RulesDirAdapter {
 
     const shared = sharedRootFile(stack?.ides)
     const rootPath = resolve(projectRoot, rootRulesFile)
-    const rootMerge = await writeManagedBlock(rootPath, rootIntro(shared))
+    const rootMerge = await writeRootBlock(projectRoot, rootPath, rootIntro(shared), stack?.ides, results)
     // `unchanged` is not an update; counting it inflated the total by one on
     // every sync, on the same counter the recompilation bug had already made
     // meaningless.
     // Absolute, as `install` reports it and as the sweep compares. Reporting
     // the relative name here put two spellings of one file into the same result
     // arrays, next to a sweep that decides what to delete by matching paths.
-    recordMerge(results, rootPath, rootMerge)
+    if (rootMerge) recordMerge(results, rootPath, rootMerge)
 
     const rulesRoot = resolve(projectRoot, configDir, 'rules')
 

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile as execFileCb } from 'node:child_process'
@@ -194,6 +194,21 @@ describe('removeAll with except', () => {
     await manager.create('drop', 'HEAD')
     await manager.removeAll({ except: [keep] })
     expect((await manager.list()).map(w => w.path)).toEqual([keep])
+  })
+})
+
+describe('removeAll with owner', () => {
+  it('removes only the worktrees and branches named for that convoy', async () => {
+    // The folder is shared by every checkout of the repository; another
+    // convoy's task worktrees in it may be running.
+    const mine = await manager.create('abc123-task-1', 'HEAD')
+    const theirs = await manager.create('def456-task-1', 'HEAD')
+    const lookalike = await manager.create('abc1234-task-1', 'HEAD')
+    await manager.removeAll({ owner: 'abc123' })
+    expect((await manager.list()).map(w => w.path).sort()).toEqual([theirs, lookalike].sort())
+    expect(existsSync(mine)).toBe(false)
+    const { stdout } = await execFile('git', ['branch', '--list', 'convoy-def456-task-1'], { cwd: tmpDir })
+    expect(stdout).toContain('convoy-def456-task-1')
   })
 })
 

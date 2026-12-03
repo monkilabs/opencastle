@@ -160,6 +160,15 @@ instruction rules of its own (`alsoReads` in
 [`single-file-base.ts`](src/cli/adapters/single-file-base.ts) and
 [`rules-dir-base.ts`](src/cli/adapters/rules-dir-base.ts)).
 
+A root file can be a link to another: `CLAUDE.md -> AGENTS.md` keeps one file
+for every assistant. When a link makes two selected targets' root files one
+file, whichever way it points, one target writes it — the one whose block is
+most complete, `AGENTS.md` then `CLAUDE.md`, never a block that only points to
+the file it would be written into (`WRITER_ORDER` in
+[`root-files.ts`](src/cli/root-files.ts)). `sync --check` compares that block
+only. A link that leads outside the project is not written, and `doctor` says
+so.
+
 ---
 
 ## Team Sources
@@ -452,19 +461,33 @@ to stay under Windows' path limit ([`worktree.ts`](src/cli/convoy/worktree.ts)):
   checkout, and a spec naming the branch you have checked out is refused.
 - **A task worktree** is cut from the tip of the run's branch on a worker branch
   of its own. When the agent finishes, its work is committed there
-  (`--no-verify`) before any check or review reads the change.
+  (`--no-verify`) before any check or review reads the change. A commit that
+  is not built on the task's starting point — the agent switched to another
+  base — fails the task at once, kept on its worker branch: its diff would undo
+  everything merged since. The task's own `gates` run next, and what they
+  change (`eslint --fix`, `prettier --write`) is committed with the work, so
+  the secret scan, the review and the merge all see the change as it will
+  land.
 
 Commands that add, remove or list worktrees, and branch deletions, queue per
 repository: a `git worktree add` reads every other worktree's entry, and one
 still being written by a concurrent add fails it. A git refusal over a lock is
 retried with backoff.
 
-The merge queue ([`merge.ts`](src/cli/convoy/merge.ts)) merges one worker branch
-at a time into the integration worktree. A conflict re-runs the task once, from
-the current tip, told which files moved under it. A second conflict, or any
-other merge error, fails the task and keeps its worker branch, which the summary
-names. The integration worktree is removed when the run ends; the branch is the
-result.
+The merge queue ([`merge.ts`](src/cli/convoy/merge.ts)) merges one task at a
+time into the integration worktree: the commit its checks and review looked at,
+by its id, whatever branch the agent left its checkout on. The worker branch is
+moved to that commit first, and after the merge the commit must be an ancestor
+of the run's branch, or the task fails. A worktree that changed after the
+checks — a `post_task` hook that writes files, a moved HEAD — is not merged:
+the task fails, the later changes are committed on top of the kept worker
+branch, and the message says a fix belongs in the task's gates. A branch the
+agent made in its worktree (`git checkout -b`) is deleted once its commit is on
+the run's branch; one that was there before the task is never touched. A conflict re-runs the task once, from the current tip,
+told which files moved under it. A second conflict, or any other merge error,
+fails the task and keeps its worker branch, which the summary names; a later
+attempt deletes that branch only once its commit is on the run's branch. The
+integration worktree is removed when the run ends; the branch is the result.
 
 ### Gates
 
@@ -623,8 +646,10 @@ runtime recorded when it started. Every task not done goes back to pending:
 failed, timed out, interrupted, or skipped because of a failure. Failed tasks
 get their retries back, interrupted ones keep theirs, and finished tasks are
 kept, as is a task whose recorded merge is still on the branch. It reuses or
-prunes the integration worktree a killed run left, removes stale task
-worktrees, and copies events missing from the NDJSON log back from SQLite.
+prunes the integration worktree a killed run left, removes its own stale task
+worktrees — not another convoy's, which a run in another checkout of the
+repository shares the folder with — and copies events missing from the NDJSON
+log back from SQLite.
 `convoy resume --dry-run` lists what would run.
 
 ### Spec options the planner does not write

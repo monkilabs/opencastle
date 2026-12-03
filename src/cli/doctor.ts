@@ -32,7 +32,8 @@ import { cliVersionOf, requiredEnvVars } from './layers.js';
 import type { CliContext, DoctorCheck, IdeChoice, Manifest } from './types.js';
 import { IDE_LABELS } from './types.js';
 import { c } from './prompt.js';
-import { readLock } from './lock.js';
+import { readLock, priorIntegrations } from './lock.js';
+import { rootFileLink } from './root-files.js';
 
 // ── Styled output helpers ─────────────────────────────────────
 
@@ -804,8 +805,18 @@ async function checkTornBlocks(
   }))
 
   const found: Array<{ rel: string; diagnosis: FileDiagnosis }> = []
+  // Root files that are links out of the project, which `sync` leaves alone
+  // (root-files.ts). Said, because the assistant reading one gets none of the
+  // project's instructions, and `init` was the only command that mentioned it.
+  const linkedOut: string[] = []
+  const ides = manifest.ides?.length ? manifest.ides : [manifest.ide]
   for (const { rel, markers } of files) {
     const abs = resolve(projectRoot, rel)
+    const link = rootFileLink(projectRoot, abs, ides)
+    if (link.kind === 'outside') {
+      linkedOut.push(`${rel} links to ${link.to}, outside the project, so sync leaves it alone and its assistant gets no OpenCastle instructions`)
+      continue
+    }
     if (!existsSync(abs)) continue
     // Guarded, like `checkSkillMatrix` twelve lines up. `doctor` is what people
     // run *because* something is wrong, and an unreadable root file made it die
@@ -857,6 +868,15 @@ async function checkTornBlocks(
     }
   }
 
+  if (found.length === 0 && linkedOut.length > 0) {
+    return {
+      label,
+      ok: true,
+      warning: true,
+      detail: linkedOut.join('; '),
+      fix: 'make it a file, or a link to a file within the project, and run npx opencastle sync',
+    }
+  }
   if (found.length === 0) return { label, ok: true, warning: false }
 
   // Every file, not the first. Returning as soon as one was found dropped a
@@ -967,6 +987,7 @@ export async function runAdapterChecks(
         ide as IdeChoice,
         includedServers(manifest),
         state ? teamAuditContext(state, ide as IdeChoice) : undefined,
+        priorIntegrations(projectRoot),
       ),
     );
   }
@@ -1101,6 +1122,7 @@ export default async function doctor({ pkgRoot, args }: CliContext): Promise<voi
           ide as IdeChoice,
           includedServers(manifest),
           state ? teamAuditContext(state, ide as IdeChoice) : undefined,
+          priorIntegrations(projectRoot),
         ),
       );
 

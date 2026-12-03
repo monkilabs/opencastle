@@ -22,6 +22,9 @@
  */
 export function whyLeftAlone(name: string, why: string | undefined): string {
   if (why === 'unreadable') return 'it could not be read.'
+  if (why === 'outside') {
+    return 'it is a link to a file outside the project, and OpenCastle writes only inside it. Make it a file, or a link within the project.'
+  }
   if (why === 'uneditable') {
     return 'its MCP servers are written in a form this cannot change without rewriting yours — give each one its own [mcp_servers.<name>] table.'
   }

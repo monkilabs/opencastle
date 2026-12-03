@@ -97,7 +97,14 @@ describe.skipIf(!built)('a stale MCP default is fixed by the command doctor name
   })
 
   it('a plugin server the stack dropped: doctor, CI and sync agree it goes', () => {
-    // An old Figma default in a project whose stack has no Figma.
+    // An old Figma default in a project whose stack has no Figma any more. The
+    // lock says the last compile gave the project Figma: without that it would
+    // be an entry someone added by hand under the integration's name, which is
+    // theirs (mcp-ownership.test.ts).
+    const lockPath = join(dir, '.opencastle', 'lock.json')
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'))
+    lock.mcp.Figma = { from: 'plugin:figma', transport: 'stdio', launch: 'npx -y @anthropic/figma-mcp@latest', env: ['FIGMA_ACCESS_TOKEN'] }
+    writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n')
     const config = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8'))
     config.mcpServers.Figma = {
       command: 'npx',

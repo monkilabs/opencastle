@@ -11,7 +11,7 @@ import {
   updateSkillMatrixFile,
   resolveStack,
   getCustomizationsTransform,
-  isEnvVarSatisfied, isPreselected, envFileTextFor } from './stack-config.js'
+  isEnvVarSatisfied, isPreselected, envFileTextFor, getIncludedMcpServers } from './stack-config.js'
 import { rebuildMcpConfig, getMcpConfigRelPath, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
 import { updateGitignore, LOCAL_DIRS } from './gitignore.js'
 import { resolveManagedPaths, REQUIRED_CUSTOMIZATIONS } from './managed-paths.js'
@@ -28,8 +28,8 @@ import {
   requiredEnvVars,
   type ResolvedSources,
 } from './layers.js'
-import { buildLock, writeLock, readLock, LOCK_REL, priorTeam } from './lock.js'
-import { adoptForeignSkills, foreignSkills, skillFolders } from './foreign-skills.js'
+import { buildLock, writeLock, readLock, LOCK_REL, priorTeam, priorIntegrations } from './lock.js'
+import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 import { parseMcpConfigText } from './mcp-file.js'
@@ -192,6 +192,9 @@ export default async function update({
     }
   }
 
+  // Agent files kept as the team's below: the compile writes each under its
+  // `.agent.md` name, so the sweep removes the original, already copied.
+  const adoptedAgents = new Set<string>()
   // The team's sources, checked before anything is written. A baseline that is
   // not installed or a server the policy forbids is a compile error: better no
   // output than output that quietly leaves the team's standard out.
@@ -240,6 +243,19 @@ export default async function update({
           `${dry ? 'moving' : 'moved'} into .opencastle/skills/, so every assistant gets ${foreign.length === 1 ? 'it' : 'them'}:`,
       )
       for (const s of foreign) console.log(`     ${c.dim(`${s.from} → .opencastle/skills/${s.name}`)}`)
+    }
+    // Agents the same way: a subagent made with the assistant's own command
+    // was deleted by the sweep below, with no copy anywhere.
+    const agents = foreignAgents(projectRoot, agentFolders(framework), new Set(early.items.keys()))
+    if (agents.length > 0) {
+      const dry = args.includes('--dry-run') || args.includes('--dryRun')
+      if (!dry) adoptForeignAgents(projectRoot, agents)
+      for (const a of agents) adoptedAgents.add(a.from)
+      console.log(
+        `  ${c.green('✓')} ${dry ? 'Would keep' : 'Kept'} ${agents.length} agent(s) another tool added — ` +
+          `${dry ? 'moving' : 'moved'} into .opencastle/agents/, so every assistant gets ${agents.length === 1 ? 'it' : 'them'}:`,
+      )
+      for (const a of agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
     }
   }
 
@@ -616,6 +632,9 @@ export default async function update({
     }),
   )
   const createdConfigs = new Set(manifest.createdConfigs ?? [])
+  // The integration servers the last sync gave the project, read before this
+  // one writes the lock: the only ones it may take out of an MCP config.
+  const given = priorIntegrations(projectRoot)
   // Legacy MCP configs this sync took our servers out of: deleted, or kept for
   // what the user added to them.
   const legacyDeleted: string[] = []
@@ -661,7 +680,7 @@ export default async function update({
         for (const step of [
           () => updateSkillMatrixFile(projectRoot, ide, newStack),
           async () => {
-            const outcome = await rebuildMcpConfig(projectRoot, ide as IdeChoice, newStack, repoInfo, source.mcp)
+            const outcome = await rebuildMcpConfig(projectRoot, ide as IdeChoice, newStack, repoInfo, source.mcp, given)
             for (const key of outcome.upgraded) upgradedServers.add(key)
             for (const key of outcome.removed) removedServers.add(key)
             for (const key of outcome.teamWritten) teamWritten.add(key)
@@ -691,6 +710,8 @@ export default async function update({
         createdConfigs.has(rel),
         [...new Set([...Object.keys(source.mcp.servers), ...priorKeys])],
         priorInputs,
+        // And the ones this sync just wrote into the config that replaces it.
+        given && new Set([...given, ...getIncludedMcpServers(newStack, repoInfo)]),
       )
       if (outcome === 'deleted') {
         legacyDeleted.push(rel)
@@ -776,7 +797,9 @@ export default async function update({
       `  ${c.green('+')} Created ${c.bold(String(totalCreated))} new files`
     )
   }
-  if (newStack && unreadable.length === 0) {
+  // A root file left alone for being a link out of the project says nothing
+  // about the matrix or the MCP config.
+  if (newStack && unreadable.every((u) => u.split('\u0000')[1] === 'outside')) {
     console.log(`  ${c.green('✓')} Updated skill matrix`)
     console.log(`  ${c.green('✓')} Rebuilt MCP config`)
   }
@@ -872,7 +895,7 @@ export default async function update({
       `  ${c.yellow('!')} Left ${name} alone — ` +
         whyLeftAlone(name, why),
     )
-    console.log(`     ${c.dim('Merge conflict? Fix the file and run sync again.')}`)
+    if (why !== 'outside') console.log(`     ${c.dim('Merge conflict? Fix the file and run sync again.')}`)
   }
   if (severedRoots.length > 0) {
     console.log(
@@ -932,7 +955,7 @@ export default async function update({
   // made the warning easy to miss — and the sweep is wider on this branch than
   // it was on main.
   const strays = [...new Set(sweptFiles)].filter(
-    (rel) => !existsSync(resolve(projectRoot, rel)),
+    (rel) => !existsSync(resolve(projectRoot, rel)) && !adoptedAgents.has(rel),
   )
   if (strays.length > 0) {
     // Deliberately not "files that were not generated": most of these *were*

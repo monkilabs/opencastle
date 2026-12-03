@@ -1,7 +1,8 @@
 import { basename, resolve } from 'node:path'
 import { mkdir, readFile, unlink, rename } from 'node:fs/promises'
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
-import { writeManagedBlock, recordMerge } from '../managed-block.js'
+import { recordMerge } from '../managed-block.js'
+import { writeRootBlock } from '../root-files.js'
 import { mergeCopyResults, copyDir } from '../copy.js'
 import { scaffoldMcpConfigInto } from '../mcp.js'
 import { compileTeamMemory } from '../memory-hooks.js'
@@ -142,8 +143,8 @@ async function installFrom(
   const copilotSrc = resolve(srcRoot, 'copilot-instructions.md')
   const copilotDest = resolve(destRoot, 'copilot-instructions.md')
   {
-    const merge = await writeManagedBlock(copilotDest, await readFile(copilotSrc, 'utf8'))
-    recordMerge(results, copilotDest, merge)
+    const merge = await writeRootBlock(projectRoot, copilotDest, await readFile(copilotSrc, 'utf8'), stack?.ides, results)
+    if (merge) recordMerge(results, copilotDest, merge)
   }
 
   // Framework directories
@@ -197,11 +198,14 @@ async function updateFrom(src: CompileSource, projectRoot: string, stack: StackC
 
   // Refresh only the managed block, leaving any surrounding user content alone.
   const copilotDest = resolve(destRoot, 'copilot-instructions.md')
-  const rootMerge = await writeManagedBlock(
+  const rootMerge = await writeRootBlock(
+    projectRoot,
     copilotDest,
-    await readFile(resolve(srcRoot, 'copilot-instructions.md'), 'utf8')
+    await readFile(resolve(srcRoot, 'copilot-instructions.md'), 'utf8'),
+    stack?.ides,
+    results,
   )
-  recordMerge(results, copilotDest, rootMerge)
+  if (rootMerge) recordMerge(results, copilotDest, rootMerge)
 
   // Note what is here before the sweep, so the command can name anything it
   // removed that it did not generate. Only one adapter did this, so five of the

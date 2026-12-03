@@ -22,8 +22,8 @@ import { noteUnreadable, whyLeftAlone } from './unreadable-report.js'
 import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars } from './layers.js'
 import { writeLessonRules } from './lessons-rules.js'
 import { memoryHooksDrift } from './memory-hooks.js'
-import { buildLock, writeLock, priorTeam } from './lock.js'
-import { adoptForeignSkills, foreignSkills, skillFolders } from './foreign-skills.js'
+import { buildLock, writeLock, priorTeam, priorIntegrations } from './lock.js'
+import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 
@@ -334,11 +334,20 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // team's first, so this compile writes them for every assistant instead of
   // leaving them for the next sync to sweep (foreign-skills.ts).
   if (!dryRun && !hasErrors(resolved)) {
-    const foreign = foreignSkills(projectRoot, skillFolders((await declaredManagedPaths(ides)).framework), new Set(resolved.items.keys()))
+    const framework = (await declaredManagedPaths(ides)).framework
+    const foreign = foreignSkills(projectRoot, skillFolders(framework), new Set(resolved.items.keys()))
     if (foreign.length > 0) {
       adoptForeignSkills(projectRoot, foreign)
       console.log(`  ${c.green('✓')} Kept ${foreign.length} skill(s) another tool added — moved into .opencastle/skills/, so every assistant gets ${foreign.length === 1 ? 'it' : 'them'}:`)
       for (const f of foreign) console.log(`     ${c.dim(`${f.from} → .opencastle/skills/${f.name}`)}`)
+    }
+    const agents = foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys()))
+    if (agents.length > 0) {
+      adoptForeignAgents(projectRoot, agents)
+      console.log(`  ${c.green('✓')} Kept ${agents.length} agent(s) another tool added — moved into .opencastle/agents/, so every assistant gets ${agents.length === 1 ? 'it' : 'them'}:`)
+      for (const a of agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
+    }
+    if (foreign.length > 0 || agents.length > 0) {
       resolved = resolveSources({ pkgRoot, projectRoot, stack, repoInfo: combinedRepoInfo })
     }
   }
@@ -433,8 +442,8 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       // it — the one path by which uninstalling could not reach its own output.
       for (const id of dropped) {
         if ((ides as string[]).includes(id)) continue
-        await stripManagedMcpServers(projectRoot, id as IdeChoice)
-        await retireLegacyMcpConfig(projectRoot, id as IdeChoice)
+        await stripManagedMcpServers(projectRoot, id as IdeChoice, false, [], [], priorIntegrations(projectRoot))
+        await retireLegacyMcpConfig(projectRoot, id as IdeChoice, false, [], [], priorIntegrations(projectRoot))
       }
 
       // Co-owned files are not ours to delete — take back only the block, and
@@ -775,6 +784,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     // servers" for every entry, and the list now also carries generated rule and
     // skill files, so a skipped `.cursor/rules/x.mdc` was explained in terms of a
     // feature that has nothing to do with it.
+    if (why === 'outside') continue
     const isMcp = /(^|[/\\])(\.mcp\.json|mcp\.json|mcp_config\.json|opencode\.json|config\.toml)$/.test(name)
     console.log(
       `     ${c.dim(

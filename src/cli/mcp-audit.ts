@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { PLUGINS } from '../orchestrator/plugins/index.js'
-import { getMcpConfigRelPath, upgradeGeneratedServers, canonicalJson } from './mcp.js'
+import { getMcpConfigRelPath, upgradeGeneratedServers, canonicalJson, isOurEntry } from './mcp.js'
 import { parseMcpConfigText } from './mcp-file.js'
 import type { IdeChoice } from './types.js'
 import { disallowedBy, hostDisallowedBy, findInlineSecret, hostOfUrl, type EffectivePolicy } from './policy.js'
@@ -52,7 +52,8 @@ export interface McpFinding {
   pkg?: string
   /**
    * `replaces`: still exactly as a release wrote it, so sync moves it forward.
-   * `removes`: a plugin's server the project's stack no longer includes.
+   * `removes`: a plugin's server, still as a release wrote it, that the
+   *   project's stack no longer includes.
    * `keeps`: edited since, or never ours — only a person changes it.
    * A remedy that says "run sync" is only true for the first.
    */
@@ -297,6 +298,8 @@ export function auditMcpConfig(
   ide: IdeChoice,
   included?: Set<string>,
   team?: TeamAuditContext,
+  /** Integration servers the last compile gave the project, from the lock; null with no lock. */
+  given?: ReadonlySet<string> | null,
 ): McpAudit {
   const pluginByKey = new Map(
     Object.values(PLUGINS)
@@ -315,7 +318,7 @@ export function auditMcpConfig(
   const present = new Set<string>()
   for (const [server, entry] of serverEntries(config)) {
     present.add(server)
-    const plugin = pluginByKey.get(server)
+    let plugin = pluginByKey.get(server)
     const teamWhere = team?.definedIn[server]
     let sync: SyncEffect = 'keeps'
     let removal: McpFinding['removal']
@@ -332,9 +335,21 @@ export function auditMcpConfig(
       sync = 'removes'
       removal = 'retired'
     } else if (plugin) {
+      // Outside the stack, `sync` removes only an entry it gave the project,
+      // still as a release wrote it (`isOurEntry`); one a person changed or
+      // wrote under the integration's name stays theirs, and saying `sync`
+      // removes it kept `sync --check` red over a file `sync` will rightly
+      // never change.
       if (included && !included.has(server)) {
-        sync = 'removes'
-        removal = 'stack'
+        if (isOurEntry(server, entry, ide, given)) {
+          sync = 'removes'
+          removal = 'stack'
+        } else {
+          // Theirs, under the integration's name: the remedy for it is theirs
+          // too, not "changed since OpenCastle wrote it" and a `sync --force`
+          // that would not write a server the stack leaves out.
+          plugin = undefined
+        }
       } else if (upgradeGeneratedServers({ [server]: structuredClone(entry) }, ide, new Set([server])).length > 0) {
         sync = 'replaces'
       }
@@ -572,6 +587,7 @@ export function checkMcpSupplyChain(
   ide: IdeChoice,
   included?: Set<string>,
   team?: TeamAuditContext,
+  given?: ReadonlySet<string> | null,
 ): McpAuditResult {
   const rel = getMcpConfigRelPath(ide)
   const abs = resolve(projectRoot, rel)
@@ -583,7 +599,7 @@ export function checkMcpSupplyChain(
     return { ok: true, label: LABEL, detail: `${rel} could not be read (reported above)` }
   }
 
-  const audit = auditMcpConfig(parsed, ide, included, team)
+  const audit = auditMcpConfig(parsed, ide, included, team, given)
   const broken = audit.findings.filter((f) => isFailure(f, team?.policy))
   const warned = audit.findings.filter((f) => !isFailure(f, team?.policy))
   const unpinned = warned.filter((f) => f.problem === 'unpinned')

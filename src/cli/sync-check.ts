@@ -13,7 +13,7 @@ import { resolveStack, getIncludedMcpServers } from './stack-config.js'
 import { auditMcpConfig, describeFindingUnder, remedyFor, isFailure, type TeamAuditContext } from './mcp-audit.js'
 import { resolveSources, materialize, hasErrors, cliVersionOf, type CompileSource } from './layers.js'
 import { parseVersion, compareVersions } from './version-range.js'
-import { buildLock, serializeLock, LOCK_REL, priorTeam } from './lock.js'
+import { buildLock, serializeLock, LOCK_REL, priorTeam, priorIntegrations } from './lock.js'
 import { PLUGINS } from '../orchestrator/plugins/index.js'
 import { gitignoreNeedsRebuild } from './gitignore.js'
 import {
@@ -25,7 +25,8 @@ import {
   diagnoseManagedFile,
 } from './managed-block.js'
 import { c } from './prompt.js'
-import { foreignSkills, skillFolders } from './foreign-skills.js'
+import { foreignSkills, skillFolders, foreignAgents, agentFolders } from './foreign-skills.js'
+import { rootFileLink } from './root-files.js'
 import { reportToGitHub, COMPARISON_FAILED } from './github-report.js'
 import type { CliContext, IdeChoice, StackConfig } from './types.js'
 
@@ -66,7 +67,7 @@ export interface Drift {
    * parse, a baseline that is not installed, a policy the sources break. The
    * comparison cannot run until it is fixed, and `sync` refuses to compile.
    *
-   * `foreign` is a skill another tool wrote into a compiled folder, which
+   * `foreign` is a skill or agent another tool wrote into a compiled folder, which
    * `sync` keeps by moving it into the team's sources (foreign-skills.ts).
    */
   origin?: 'mcp' | 'team' | 'version' | 'memory' | 'foreign'
@@ -368,6 +369,13 @@ async function compareProject(
       // most likely to be edited by hand, would be the only thing never checked.
       const managed = adapter.getManagedPaths()
       for (const managedPath of [...managed.framework, ...(managed.merged ?? [])]) {
+        // A root file that is a link to another selected target's root file is
+        // that target's to write and is compared there; one leading out of the
+        // project is not written at all (root-files.ts).
+        if (
+          (managed.merged ?? []).includes(managedPath) &&
+          rootFileLink(projectRoot, resolve(projectRoot, managedPath), ides).kind !== 'own'
+        ) continue
         checked += comparePath(managedPath, scratch, projectRoot, ide, drift, adapter.ownsFile
           ? (rel) => adapter.ownsFile!(rel, projectRoot)
           : undefined)
@@ -396,6 +404,13 @@ async function compareProject(
         if (d.kind !== 'extra' || (d.path !== skill.from && !d.path.startsWith(`${skill.from}/`))) continue
         d.origin = 'foreign'
         d.detail = `added by another tool — sync moves it into .opencastle/skills/${skill.name}/`
+      }
+    }
+    for (const agent of foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys()))) {
+      for (const d of drift) {
+        if (d.kind !== 'extra' || d.path !== agent.from) continue
+        d.origin = 'foreign'
+        d.detail = `added by another tool — sync moves it into .opencastle/agents/${agent.name}.agent.md`
       }
     }
   }
@@ -596,7 +611,7 @@ async function compareProject(
       // the two cannot disagree: `doctor` failed on a remote server Claude Code
       // never loads while this reported every file matching its source, and CI —
       // the one place a team would see it — stayed green.
-      const audit = auditMcpConfig(parsed, ide as IdeChoice, included, team)
+      const audit = auditMcpConfig(parsed, ide as IdeChoice, included, team, priorIntegrations(projectRoot))
       // Everything `sync` would change in the file, in one entry: entries it
       // moves forward, and plugin servers the stack dropped, which it deletes.
       // Leaving the second out let `doctor` say "sync removes it" while this
@@ -792,7 +807,7 @@ function render(report: CheckReport): void {
   const kept = extra.filter((d) => d.origin === 'foreign')
   const swept = extra.filter((d) => d.origin !== 'foreign')
   if (kept.length > 0) {
-    console.log(`  ${c.bold('Skills another tool added')} ${c.dim('(the next sync keeps them: moved into .opencastle/skills/ and compiled for every assistant)')}`)
+    console.log(`  ${c.bold('Skills and agents another tool added')} ${c.dim('(the next sync keeps them: moved into .opencastle/ and compiled for every assistant)')}`)
     for (const d of kept) console.log(`    ${c.green('+')} ${d.path} ${c.dim(`(${d.ide})`)}`)
     console.log('')
   }

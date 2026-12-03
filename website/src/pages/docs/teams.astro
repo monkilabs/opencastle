@@ -881,7 +881,8 @@ $ npx opencastle baseline check opencastle-baseline
             matches. Every assistant's instructions say so; nobody has to ask for it. A skill another tool writes into
             a skills folder OpenCastle compiles, such as <code>.agents/skills/</code> or <code>.claude/skills/</code>,
             is kept too: <code>sync</code> moves it into <code>.opencastle/skills/</code>, where it is the team's and
-            compiles for every assistant.
+            compiles for every assistant. So is a subagent someone made with Claude Code's <code>/agents</code>: it moves
+            into <code>.opencastle/agents/</code>.
           </p>
           <p>
             <strong>Lessons</strong> are one file each, written by <code>opencastle lesson</code>, so two branches that
