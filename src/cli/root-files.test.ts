@@ -1,6 +1,6 @@
 /**
  * A root instruction file that is a link: `CLAUDE.md -> AGENTS.md`, the usual
- * way to keep one file for every assistant. With Claude Code and Codex both
+ * way to keep one file for every assistant, or the other way round. With Claude Code and Codex both
  * selected, `sync` wrote one block and then the other into the same file on
  * every run, and `sync --check` could never pass. A committed link out of the
  * project made `init` append to whatever it pointed at.
@@ -11,7 +11,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { IDE_ADAPTERS } from './adapters/index.js'
-import { ROOT_FILES, rootFileLink } from './root-files.js'
+import { ROOT_FILES, WRITER_ORDER, rootFileLink } from './root-files.js'
 import { countManagedBlocks } from './managed-block.js'
 import type { IdeChoice } from './types.js'
 
@@ -21,6 +21,10 @@ describe('each target’s root file', () => {
       const merged = (await IDE_ADAPTERS[ide as IdeChoice]()).getManagedPaths().merged ?? []
       expect(merged, ide).toContain(file)
     }
+  })
+
+  it('has its place in the order that picks who writes a file several of them are', () => {
+    expect([...new Set(Object.values(ROOT_FILES))].sort()).toEqual([...WRITER_ORDER].sort())
   })
 })
 
@@ -45,6 +49,36 @@ describe('rootFileLink', () => {
   it('is the other target’s when it links to that target’s root file', () => {
     symlinkSync('AGENTS.md', join(repo(), 'CLAUDE.md'))
     expect(rootFileLink(repo(), join(repo(), 'CLAUDE.md'), ['claude-code', 'codex'])).toEqual({ kind: 'shared', file: 'AGENTS.md', ide: 'codex' })
+  })
+
+  it('is AGENTS.md’s to write when AGENTS.md is the link and CLAUDE.md the file', () => {
+    rmSync(join(repo(), 'AGENTS.md'))
+    writeFileSync(join(repo(), 'CLAUDE.md'), '# notes\n')
+    symlinkSync('CLAUDE.md', join(repo(), 'AGENTS.md'))
+    const ides = ['claude-code', 'codex']
+    expect(rootFileLink(repo(), join(repo(), 'CLAUDE.md'), ides)).toEqual({ kind: 'shared', file: 'AGENTS.md', ide: 'codex' })
+    expect(rootFileLink(repo(), join(repo(), 'AGENTS.md'), ides)).toEqual({ kind: 'own' })
+  })
+
+  it('is never a pointer’s to write into the file it points to', () => {
+    // .cursorrules says "the instructions are in CLAUDE.md": written into
+    // CLAUDE.md itself, Claude Code would read only that.
+    writeFileSync(join(repo(), 'CLAUDE.md'), '# notes\n')
+    symlinkSync('CLAUDE.md', join(repo(), '.cursorrules'))
+    const ides = ['cursor', 'claude-code']
+    expect(rootFileLink(repo(), join(repo(), 'CLAUDE.md'), ides)).toEqual({ kind: 'own' })
+    expect(rootFileLink(repo(), join(repo(), '.cursorrules'), ides)).toEqual({ kind: 'shared', file: 'CLAUDE.md', ide: 'claude-code' })
+    // GEMINI.md says the same of AGENTS.md.
+    symlinkSync('AGENTS.md', join(repo(), 'GEMINI.md'))
+    expect(rootFileLink(repo(), join(repo(), 'AGENTS.md'), ['antigravity', 'codex'])).toEqual({ kind: 'own' })
+    expect(rootFileLink(repo(), join(repo(), 'GEMINI.md'), ['antigravity', 'codex'])).toEqual({ kind: 'shared', file: 'AGENTS.md', ide: 'codex' })
+  })
+
+  it('is the other target’s when it links to a root file not written yet', () => {
+    rmSync(join(repo(), 'AGENTS.md'))
+    symlinkSync('AGENTS.md', join(repo(), 'CLAUDE.md'))
+    expect(rootFileLink(repo(), join(repo(), 'CLAUDE.md'), ['claude-code', 'codex'])).toEqual({ kind: 'shared', file: 'AGENTS.md', ide: 'codex' })
+    expect(rootFileLink(repo(), join(repo(), 'AGENTS.md'), ['claude-code', 'codex'])).toEqual({ kind: 'own' })
   })
 
   it('is nobody’s when it leads out of the project, dangling or not', () => {
@@ -94,6 +128,29 @@ describe.skipIf(!cliBuilt)('CLAUDE.md as a link', () => {
     const text = readFileSync(join(projectRoot, 'AGENTS.md'), 'utf8')
     expect(text.startsWith('# Team notes\n\nUse pnpm.\n')).toBe(true)
     expect(countManagedBlocks(text)).toBe(1)
+  })
+
+  it('the other way, AGENTS.md to CLAUDE.md: one block, the complete one, and the check stays green', () => {
+    writeFileSync(join(projectRoot, 'CLAUDE.md'), '# Team notes\n\nUse pnpm.\n')
+    symlinkSync('CLAUDE.md', join(projectRoot, 'AGENTS.md'))
+    mkdirSync(join(projectRoot, '.claude'))
+    mkdirSync(join(projectRoot, '.codex'))
+    expect(run('init', '--yes').status).toBe(0)
+    expect(JSON.parse(readFileSync(join(projectRoot, '.opencastle/manifest.json'), 'utf8')).ides.sort()).toEqual(['claude-code', 'codex'])
+
+    for (let i = 0; i < 2; i++) {
+      const sync = run('sync', '--yes')
+      expect(sync.status).toBe(0)
+      expect(sync.out).toContain('Everything matches its sources')
+    }
+    expect(run('sync', '--check').status).toBe(0)
+    expect(lstatSync(join(projectRoot, 'AGENTS.md')).isSymbolicLink()).toBe(true)
+    const text = readFileSync(join(projectRoot, 'CLAUDE.md'), 'utf8')
+    expect(text.startsWith('# Team notes\n\nUse pnpm.\n')).toBe(true)
+    expect(countManagedBlocks(text)).toBe(1)
+    // Codex's block, with the agent and skill indexes Claude Code's leaves out.
+    expect(text).toContain('## Available Skills')
+    expect(run('doctor').status).toBe(0)
   })
 
   it('out of the project: never written, and named', () => {

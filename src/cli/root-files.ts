@@ -1,5 +1,5 @@
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { writeManagedBlock, type MergeResult } from './managed-block.js'
 import type { CopyResults, IdeChoice } from './types.js'
 
@@ -14,9 +14,10 @@ import type { CopyResults, IdeChoice } from './types.js'
  * expected both blocks in one file. A committed link that leaves the project
  * made `init` append to whatever it pointed at.
  *
- * A root file that is a link to another selected target's root file is that
- * target's to write: the two assistants read one block, the one the file's
- * real owner writes. One that leads outside the project is not written at all.
+ * When a link makes two selected targets' root files one file, whichever way
+ * it points, one of them writes it: the one whose block is most complete
+ * (`WRITER_ORDER`), so every assistant reading the file gets the whole of it.
+ * One that leads outside the project is not written at all.
  */
 
 /**
@@ -35,43 +36,86 @@ export const ROOT_FILES: Record<IdeChoice, string> = {
   antigravity: 'GEMINI.md',
 }
 
+/**
+ * Who writes a file that several selected targets' root files are. The full
+ * blocks first: AGENTS.md carries the instructions and the agent and skill
+ * indexes, CLAUDE.md the instructions. Then those that point to a target's
+ * rule folder. Last, those that point to another root file — GEMINI.md to
+ * AGENTS.md, .cursorrules to CLAUDE.md — which, written into the very file
+ * they name, would point to themselves.
+ */
+export const WRITER_ORDER: readonly string[] = [
+  'AGENTS.md',
+  'CLAUDE.md',
+  '.github/copilot-instructions.md',
+  '.windsurfrules',
+  'GEMINI.md',
+  '.cursorrules',
+]
+
 export type RootFileLink =
-  /** Not a link, or a link to a file no other selected target writes: write it. */
+  /** No other selected target's root file is the same file, or this one writes it. */
   | { kind: 'own' }
-  /** A link to `file`, the root file `ide` writes. */
+  /** The same file as `file`, the root file `ide` writes: that one writes it. */
   | { kind: 'shared'; file: string; ide: IdeChoice }
   /** A link that leads to `to`, outside the project. */
   | { kind: 'outside'; to: string }
 
+/**
+ * The file a write to `path` lands in: through every link, to where a dangling
+ * one would create it, or `path` itself when there is nothing there yet.
+ */
+function landsIn(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    // Not there, or a dangling link.
+  }
+  try {
+    if (lstatSync(path).isSymbolicLink()) return resolve(dirname(path), readlinkSync(path))
+  } catch {
+    // Nothing there.
+  }
+  try {
+    return join(realpathSync(dirname(path)), basename(path))
+  } catch {
+    return resolve(path)
+  }
+}
+
 /** What `path` is, as a root file `ides` are compiled into. */
 export function rootFileLink(projectRoot: string, path: string, ides: readonly string[] | undefined): RootFileLink {
+  let isLink = false
   try {
-    if (!lstatSync(path).isSymbolicLink()) return { kind: 'own' }
+    isLink = lstatSync(path).isSymbolicLink()
   } catch {
-    return { kind: 'own' }
+    // Not there yet: it can still be where another target's link leads.
   }
-  let target: string
-  try {
-    target = realpathSync(path)
-  } catch {
-    // A dangling link: where the write would create the file.
+  const target = landsIn(path)
+  if (isLink) {
+    let root = projectRoot
     try {
-      target = resolve(dirname(path), readlinkSync(path))
+      root = realpathSync(projectRoot)
     } catch {
-      return { kind: 'own' }
+      // Compared as given.
     }
+    const rel = relative(root, target)
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return { kind: 'outside', to: target }
   }
-  let root = projectRoot
-  try {
-    root = realpathSync(projectRoot)
-  } catch {
-    // Compared as given.
+  // The selected targets' root files that are this same file, either way the
+  // link points.
+  const same = new Map<string, IdeChoice>()
+  for (const ide of ides ?? []) {
+    const file = ROOT_FILES[ide as IdeChoice]
+    if (!file || same.has(file)) continue
+    if (landsIn(join(projectRoot, file)) === target) same.set(file, ide as IdeChoice)
   }
-  const rel = relative(root, target)
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return { kind: 'outside', to: target }
-  const file = rel.split(sep).join('/')
-  const owner = (ides ?? []).find((i) => ROOT_FILES[i as IdeChoice] === file) as IdeChoice | undefined
-  return owner ? { kind: 'shared', file, ide: owner } : { kind: 'own' }
+  const mine = relative(projectRoot, path).split(sep).join('/')
+  same.delete(mine)
+  if (same.size === 0) return { kind: 'own' }
+  const writer = WRITER_ORDER.find((file) => file === mine || same.has(file))
+  if (!writer || writer === mine) return { kind: 'own' }
+  return { kind: 'shared', file: writer, ide: same.get(writer)! }
 }
 
 /**
