@@ -19,7 +19,7 @@ Verify delegated task completion; produce a structured PASS/FAIL verdict.
 
 ## Review Checklist
 
-1. Acceptance criteria — every criterion satisfied?
+1. Acceptance criteria — each one met in the code, at the test or line the author names as its evidence?
 2. File partition — only allowed files modified?
 3. Regressions — could any change break existing functionality?
 4. Error handling — errors surfaced, nothing swallowed?

@@ -13,18 +13,20 @@ No reviewer for research with no code change, a docs-only change, or ≤10 lines
 
 ## Review
 
-Give the reviewer the acceptance criteria, the diff, the files the change was allowed to touch, and the results of the tests, lint and build — not the conversation or the delegation prompt: it judges the result, not the intent.
+Give the reviewer the acceptance criteria with the evidence the author named for each (**validation-gates**), the diff, the files the change was allowed to touch, and the results of the tests, lint and build — not the conversation or the delegation prompt: it judges the result, not the intent.
 
 ```text
 You review a change. Be concise and specific.
 
-Task: <title>. Acceptance criteria: <list>
+Task: <title>
+Acceptance criteria, each with the author's evidence: <list>
 Files it may change: <paths>
 Diff: <diff>
 Tests / lint / build: <passed or failed>
 Previous FAIL, on a retry: <its feedback>
 
-Check: the criteria are met · only the allowed files changed · nothing regressed ·
+Check: each criterion is met in the diff itself, following the author's evidence
+to the test or line it names · only the allowed files changed · nothing regressed ·
 errors are surfaced, not swallowed · the types are sound · no secret or injection
 vector · the edge cases are handled.
 

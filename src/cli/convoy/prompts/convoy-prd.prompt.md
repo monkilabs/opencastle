@@ -64,7 +64,7 @@ For each primary scenario, a user story and binary acceptance criteria.
 - Each one is a deterministic pass/fail check — no subjective language ("looks good", "feels responsive", "is clean").
 - No modal verbs that make it optional: "should", "might", "could", "may". Use "must" or "will".
 - No vague qualifiers: "or equivalent", "or similar", "as needed".
-- State exact expected values (exact heading text, exact attribute names).
+- State what a user, a test or a log observes, with exact expected values (heading text, a status code, a stored value). How it is built (component names, CSS classes, test IDs, file paths) goes in Technical Requirements and Implementation Scope.
 
 **US-1: [Short title]**
 As a [user type], I want [action] so that [benefit].

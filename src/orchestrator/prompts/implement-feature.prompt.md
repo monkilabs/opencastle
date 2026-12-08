@@ -11,9 +11,10 @@ Implement the change the user gave with this command — a feature, a roadmap it
 
 ## 1. Understand it
 
-- Restate the goal and what "done" means in a sentence or two. If either is unclear and a guess would waste work, ask first; for a large or open-ended request, suggest `/oc:brainstorm`.
+- Restate the goal and what "done" means in a sentence or two. For a large or open-ended request, suggest `/oc:brainstorm`.
 - Read what applies: the Project Context, `.opencastle/LESSONS-LEARNED.md`, `.opencastle/KNOWN-ISSUES.md`, and the code you will touch. Look for what already exists before writing anything new.
-- A tracker issue named in the request: read it. Its acceptance criteria are the definition of done.
+- A tracker issue named in the request: read it. Its acceptance criteria are the definition of done. No issue, or one without criteria: write the criteria yourself, each one something a user, a test or a log can observe.
+- **Settle the open questions** before building. An open question is a decision only the person can make (what the product does, the scope, a trade-off) that the issue, the docs and the code leave open and that changes what you build: the issue's own open questions, and any you meet while reading. Ask them all in one message, each with its options and the one you recommend. Write the answers into the issue's description, or into the pull request's when there is no issue. Something more reading can settle is research: do it yourself. This step is done when no open question is left that would change what you build.
 
 ## 2. Plan it to its size
 
@@ -30,10 +31,12 @@ Implement the change the user gave with this command — a feature, a roadmap it
 
 - Run the project's tests, lint and build (Key Commands) and fix what fails.
 - A UI change: check it in a browser — it works at mobile and desktop widths, with no console errors (**browser-testing**).
-- Have it reviewed by someone who did not write it (**fast-review**). Auth, payments, data migrations, or anything that deletes data: **panel-majority-vote**.
+- **Converge** on the acceptance criteria (**validation-gates**): every criterion has its evidence, a test or the file and line that meets it, or is listed as still open in the pull request with the reason. A criterion with neither is work still to build.
+- Have it reviewed by someone who did not write it, with each criterion and its evidence (**fast-review**). Auth, payments, data migrations, or anything that deletes data: **panel-majority-vote**.
 
 ## 5. Deliver
 
 - Commit on a feature branch, open one draft pull request at the first push, and mark it ready when every part is in and verified; never push to `main` (**git-workflow**). Link the tracker issue when there is one.
+- The pull request description lists each acceptance criterion with its evidence, and what is still open.
 - Report what changed (files), how you verified it, what is still open, and anything you noticed outside the task, with its file and line.
 - Something you confirmed that is true for anyone working here, such as a fix after a failure or a convention the code does not show: save it as about the project (**self-improvement**).
