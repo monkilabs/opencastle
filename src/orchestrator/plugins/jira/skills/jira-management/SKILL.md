@@ -18,7 +18,7 @@ Project keys, workflow state IDs, and board config: `.opencastle/project/jira-co
 
 Summary format `[Area] Short description` — e.g. `[Schema] Add priceRange field`, `[DB] Add price_range column`, `[UI] Build PriceRangeFilter`, `[Test] E2E price range filtering`.
 
-Every description must carry: **Objective** (one sentence), **Files (partition)** (paths this agent may modify), **Acceptance Criteria** (verifiable checklist), **Dependencies** (issue keys). Group under an Epic; use components or labels for domain grouping.
+Every description must carry: **Objective** (one sentence), **Files (partition)** (paths this agent may modify), **Acceptance Criteria** (verifiable checklist, each item something a user, a test or a log observes), **Open questions** (decisions still to make before the work starts, or "None"; each answer replaces its question), **Dependencies** (issue keys). Group under an Epic; use components or labels for domain grouping.
 
 Flow `Backlog → To Do → In Progress → In Review → Done`. Agent moves `To Do → In Progress` on start, `In Progress → Done` only after verification.
 

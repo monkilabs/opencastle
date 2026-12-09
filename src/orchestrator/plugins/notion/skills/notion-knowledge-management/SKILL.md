@@ -21,5 +21,5 @@ Place pages under the right parent (e.g. Engineering/Specs) and close the loop b
 
 - **Research** — Summary, Sources (URL + why relevant), Key Findings, Implications, Open Questions.
 - **ADR** — `ADR-NNN: <title>`, Status (Proposed | Accepted | Deprecated | Superseded), Date, Context, Decision, Consequences, Alternatives Considered (with why rejected).
-- **Spec** — Objective (one sentence), Background, Acceptance Criteria (checkboxes), Implementation (branch, PR link, tracker link).
+- **Spec** — Objective (one sentence), Background, Acceptance Criteria (checkboxes, each something a user, a test or a log observes), Open Questions (decisions still to make, each answer replacing its question), Implementation (branch, PR link, tracker link).
 - **Meeting** — Attendees, Type, Summary, Decisions Made (with owner), Action Items (owner + due date), Discussion Notes. Mirror action items into the tracker with links.

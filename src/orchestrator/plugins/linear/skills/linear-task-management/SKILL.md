@@ -25,6 +25,6 @@ Verb-first titles mapping to intent: `Add schema: priceRange to place`, `Migrate
 
 Priority: P1 blocks other tasks / critical path, P2 core feature on critical path, P3 parallelizable support work, P4 docs and polish.
 
-Flow `Backlog → Todo → In Progress → In Review → Done → Cancelled`. Every description carries **Objective**, **Files (partition)**, **Acceptance Criteria**, **Dependencies** (`#TAS-XX`). Group related issues under a Linear project.
+Flow `Backlog → Todo → In Progress → In Review → Done → Cancelled`. Every description carries **Objective**, **Files (partition)**, **Acceptance Criteria**, **Open questions**, **Dependencies** (`#TAS-XX`). An acceptance criterion says what a user, a test or a log observes; the files and the approach go under Files. Open questions are the decisions still to make before the work starts, or "None"; each answer replaces its question in the description. Group related issues under a Linear project.
 
 Untracked bug: search first; if absent create `[Bug] <symptom>` with `bug` + domain labels, P1–P4 plus rationale, and acceptance steps.
