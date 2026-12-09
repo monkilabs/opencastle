@@ -8,7 +8,15 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { renderLesson } from './lessons.js'
 import { claudeMemoryDir } from './promote.js'
+
+interface Report {
+  shared: Array<{ assistant: string; lesson: string }>
+  updated: Array<{ assistant: string; lesson: string }>
+  left: Array<{ assistant: string; memory: string; why: string }>
+  duplicates: Array<{ assistant: string; lesson: string; of: string }>
+}
 
 const pkgRoot = resolve(import.meta.dirname, '..', '..')
 const cli = join(pkgRoot, 'bin', 'cli.mjs')
@@ -293,6 +301,179 @@ describe.skipIf(!built)('opencastle promote', () => {
       const nowhere = spawnSync('node', [cli, 'promote', 'memory', '--json'], { cwd: root, encoding: 'utf8', env: env(), input: '{}' })
       expect(nowhere.status).toBe(0)
       expect(JSON.parse(nowhere.stdout).note).toContain('no .opencastle/ here')
+    })
+
+    describe('a memory edited since it was promoted', () => {
+      const lessonsDir = (): string => join(project, '.opencastle', 'lessons')
+      const hook = (): { status: number | null; report: Report } => {
+        const out = spawnSync('node', [cli, 'promote', 'memory', '--json'], { cwd: project, encoding: 'utf8', env: env(), input: '{}' })
+        expect(out.stdout.trim().split('\n')).toHaveLength(1)
+        return { status: out.status, report: JSON.parse(out.stdout) as Report }
+      }
+      const projectNote = (description: string, body: string): string =>
+        `---\nname: build\ndescription: "${description}"\nmetadata:\n  type: project\n---\n\n${body}\n`
+
+      it('updates its lesson in place, and keeps what the team set on it', () => {
+        write(memoryDir(), { 'build.md': projectNote('Build with CI set', 'Set CI=1 before pnpm build.') })
+        expect(run(project, 'promote', 'memory').status).toBe(0)
+        const [file] = readdirSync(lessonsDir())
+        const id = file.replace(/\.md$/, '')
+        const path = join(lessonsDir(), file)
+        // What a reviewer set on the lesson in its pull request.
+        expect(run(project, 'lesson', 'verify', id, '--cite', 'CLAUDE.md').status).toBe(0)
+        writeFileSync(
+          path,
+          readFileSync(path, 'utf8')
+            .replace('category: "general"', 'category: "terminal"')
+            .replace('severity: "medium"', 'severity: "high"')
+            .replace(/added: "[^"]+"/, 'added: "2026-01-05"'),
+        )
+        const before = readFileSync(path, 'utf8')
+        const kept = (text: string): string[] => text.split('\n').filter((l) => /^(id|added|category|severity|verified|citations|  - |fingerprints|  CLAUDE)/.test(l))
+
+        write(memoryDir(), { 'build.md': projectNote('Build with CI and NODE_ENV set', 'Set CI=1 and NODE_ENV=production before pnpm build.') })
+        const first = hook()
+        expect(first.status).toBe(0)
+        expect(first.report.shared).toEqual([])
+        expect(first.report.updated).toEqual([{ assistant: 'Claude Code', lesson: `.opencastle/lessons/${file}` }])
+        expect(first.report.duplicates).toEqual([])
+        expect(readdirSync(lessonsDir())).toEqual([file])
+        const after = readFileSync(path, 'utf8')
+        expect(after).toContain('title: "Build with CI and NODE_ENV set"')
+        expect(after).toContain('Set CI=1 and NODE_ENV=production before pnpm build.')
+        expect(after).not.toContain('Set CI=1 before pnpm build.')
+        expect(after).toMatch(/source: "claude-code-memory:build\.md#[0-9a-f]{12}"/)
+        expect(/source: "[^"]+"/.exec(after)?.[0]).not.toBe(/source: "[^"]+"/.exec(before)?.[0])
+        expect(kept(after)).toEqual(kept(before))
+        expect(kept(after)).toHaveLength(9)
+        expect(readFileSync(join(project, '.claude', 'rules', 'opencastle-lessons.md'), 'utf8')).toContain('**Build with CI and NODE_ENV set** — `high`, terminal')
+
+        write(memoryDir(), { 'build.md': projectNote('Build with CI and NODE_ENV set', 'Set CI=1 and NODE_ENV=production; pnpm build.') })
+        const human = run(project, 'promote', 'memory')
+        expect(human.status, human.stderr).toBe(0)
+        expect(human.stdout).toContain(`Updated .opencastle/lessons/${file} (build.md has changed)`)
+        expect(human.stdout).not.toContain('Nothing new to promote.')
+
+        // Unchanged since: nothing to do.
+        const again = run(project, 'promote', 'memory')
+        expect(again.stdout).toContain('build.md: already a lesson')
+        expect(again.stdout).toContain('Nothing new to promote.')
+        expect(hook().report.updated).toEqual([])
+        expect(run(project, 'sync', '--check').status).toBe(0)
+      })
+
+      it('leaves a lesson that was archived as it is, and names the file to change instead', () => {
+        write(memoryDir(), { 'build.md': projectNote('Build with CI set', 'Set CI=1 before pnpm build.') })
+        expect(run(project, 'promote', 'memory').status).toBe(0)
+        const [file] = readdirSync(lessonsDir())
+        expect(run(project, 'lesson', 'archive', file.replace(/\.md$/, ''), '--into', 'CLAUDE.md').status).toBe(0)
+        const archived = readFileSync(join(lessonsDir(), file), 'utf8')
+
+        write(memoryDir(), { 'build.md': projectNote('Build with CI set', 'Set CI=1 and NODE_ENV=production before pnpm build.') })
+        const { status, report } = hook()
+        expect(status).toBe(0)
+        expect(report.shared).toEqual([])
+        expect(report.updated).toEqual([])
+        expect(report.left).toEqual([{ assistant: 'Claude Code', memory: 'build.md', why: 'its lesson is archived into CLAUDE.md, so update that file instead' }])
+        expect(readdirSync(lessonsDir())).toEqual([file])
+        expect(readFileSync(join(lessonsDir(), file), 'utf8')).toBe(archived)
+      })
+
+      it('updates the newest of the lessons an earlier release wrote for it, and names the others to archive', () => {
+        const earlier = (day: string, hash: string): string =>
+          renderLesson({
+            id: `2026-09-${day}-build`, title: 'Build', category: 'general', severity: 'medium', added: `2026-09-${day}`,
+            citations: [], status: 'active', source: `claude-code-memory:build.md#${hash.repeat(12)}`, body: `Version ${hash}.`,
+          })
+        write(project, {
+          '.opencastle/lessons/2026-09-01-build.md': earlier('01', 'a'),
+          '.opencastle/lessons/2026-09-08-build.md': earlier('08', 'b'),
+          '.opencastle/lessons/2026-09-15-build.md': earlier('15', 'c'),
+        })
+        const untouched = readFileSync(join(lessonsDir(), '2026-09-08-build.md'), 'utf8')
+        write(memoryDir(), { 'build.md': projectNote('Build with CI set', 'Set CI=1 before pnpm build.') })
+
+        const { status, report } = hook()
+        expect(status).toBe(0)
+        expect(report.shared).toEqual([])
+        expect(report.updated).toEqual([{ assistant: 'Claude Code', lesson: '.opencastle/lessons/2026-09-15-build.md' }])
+        expect(report.duplicates).toEqual([
+          { assistant: 'Claude Code', lesson: '.opencastle/lessons/2026-09-08-build.md', of: '.opencastle/lessons/2026-09-15-build.md' },
+          { assistant: 'Claude Code', lesson: '.opencastle/lessons/2026-09-01-build.md', of: '.opencastle/lessons/2026-09-15-build.md' },
+        ])
+        expect(readFileSync(join(lessonsDir(), '2026-09-15-build.md'), 'utf8')).toContain('Set CI=1 before pnpm build.')
+        expect(readFileSync(join(lessonsDir(), '2026-09-08-build.md'), 'utf8')).toBe(untouched)
+
+        // Unchanged now, and still named, with a command that works.
+        const human = run(project, 'promote', 'memory')
+        expect(human.stdout).toContain('build.md: already a lesson')
+        const archive = '--into .opencastle/lessons/2026-09-15-build.md'
+        expect(human.stdout).toContain(`.opencastle/lessons/2026-09-08-build.md is an older copy of build.md, which .opencastle/lessons/2026-09-15-build.md holds`)
+        expect(human.stdout).toContain(`npx opencastle lesson archive 2026-09-08-build ${archive}`)
+        expect(human.stdout).toContain(`npx opencastle lesson archive 2026-09-01-build ${archive}`)
+        for (const id of ['2026-09-08-build', '2026-09-01-build']) {
+          expect(run(project, 'lesson', 'archive', id, ...archive.split(' ')).status).toBe(0)
+        }
+        expect(hook().report.duplicates).toEqual([])
+      })
+
+      it('gives a memory file in each of two stores its own lesson, which neither rewrites', () => {
+        for (const [product, hash, text] of [['Code', 'a1', 'Build with pnpm.'], ['Code - Insiders', 'b2', 'Build with pnpm, never npm.']]) {
+          write(join(home, 'vscode', product, 'User', 'workspaceStorage', hash), {
+            'workspace.json': JSON.stringify({ folder: pathToFileURL(project).href }),
+            'GitHub.copilot-chat/memory-tool/memories/repo/build.md': `# Build\n\n${text}\n`,
+          })
+        }
+        expect(hook().report.shared).toHaveLength(2)
+        const second = hook().report
+        expect(second.shared).toEqual([])
+        expect(second.updated).toEqual([])
+        expect(second.duplicates).toEqual([])
+      })
+    })
+
+    describe('the lessons rule’s budget, where a person sees it', () => {
+      // Enough lessons that the rule every assistant loads cannot list them all.
+      const lessonFiles = (n: number): Record<string, string> =>
+        Object.fromEntries(
+          Array.from({ length: n }, (_, i) => {
+            const id = `2026-10-${String(1 + (i % 28)).padStart(2, '0')}-quirk-${String(i).padStart(3, '0')}`
+            const lesson = renderLesson({
+              id, title: `The build needs one more environment variable set before it runs, quirk number ${i}`, category: 'general',
+              severity: 'medium', added: id.slice(0, 10), citations: [], status: 'active', body: 'Set it first.',
+            })
+            return [`.opencastle/lessons/${id}.md`, lesson]
+          }),
+        )
+      const overflow = /The lessons rule agents load before every task lists \d+ lessons and leaves out \d+ older ones/
+      const fix = 'Merge the lessons that recur into the skill or file they are about, then run npx opencastle lesson archive <id> --into <file>.'
+
+      it('promote memory says so, with the fix; the hook prints its one line and exits 0', () => {
+        write(project, lessonFiles(80))
+        write(memoryDir(), { 'build.md': memory('build', 'project', 'Set CI=1 before pnpm build.') })
+        const out = run(project, 'promote', 'memory')
+        expect(out.status, out.stderr).toBe(0)
+        expect(out.stdout).toMatch(overflow)
+        expect(out.stdout).toContain(fix)
+
+        const hook = spawnSync('node', [cli, 'promote', 'memory', '--json'], { cwd: project, encoding: 'utf8', env: env(), input: '{}' })
+        expect(hook.status).toBe(0)
+        expect(hook.stdout.trim().split('\n')).toHaveLength(1)
+        expect(JSON.parse(hook.stdout)).toMatchObject({ shared: [], updated: [], duplicates: [] })
+      })
+
+      it('sync says so when it compiles and when everything already matches, and not while every lesson fits', () => {
+        expect(run(project, 'sync', '--yes').stdout).not.toMatch(overflow)
+        write(project, lessonFiles(80))
+        const compiled = run(project, 'sync', '--yes')
+        expect(compiled.status, compiled.stderr).toBe(0)
+        expect(compiled.stdout).toMatch(overflow)
+        expect(compiled.stdout).toContain(fix)
+        const matched = run(project, 'sync', '--yes')
+        expect(matched.stdout).toContain('Everything matches its sources')
+        expect(matched.stdout).toMatch(overflow)
+        expect(run(project, 'sync', '--check').status).toBe(0)
+      })
     })
 
     it('init adds the memory hook beside the project’s own settings, and sync --check holds it', () => {
