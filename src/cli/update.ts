@@ -33,7 +33,7 @@ import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, fo
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 import { parseMcpConfigText } from './mcp-file.js'
-import { writeLessonRules } from './lessons-rules.js'
+import { lessonsRuleOverflow, lessonsRuleOverflowNotice, writeLessonRules } from './lessons-rules.js'
 import { memoryHooksDrift } from './memory-hooks.js'
 import { syncLessons, LESSONS_DIR, LESSONS_INDEX } from './lessons.js'
 
@@ -41,6 +41,18 @@ import { syncLessons, LESSONS_DIR, LESSONS_INDEX } from './lessons.js'
 function configBesideLegacy(rel: string, ides: string[]): string {
   const ide = ides.find((i) => LEGACY_MCP_CONFIGS[i as IdeChoice] === rel)
   return ide ? getMcpConfigRelPath(ide as IdeChoice) : 'the assistant\'s own config'
+}
+
+/**
+ * Said on every sync while it holds, up to date or not: the hook that writes
+ * most lessons runs when a session ends, and what it prints reaches nobody.
+ */
+function reportLessonsRuleOverflow(projectRoot: string, ides: readonly string[]): void {
+  const overflow = lessonsRuleOverflow(projectRoot, ides)
+  if (!overflow) return
+  const notice = lessonsRuleOverflowNotice(overflow)
+  console.log(`  ${c.yellow('!')} ${notice.detail}`)
+  console.log(`     ${c.dim(notice.fix)}`)
 }
 
 /** Print what is wrong with the team's sources, and that nothing was written. */
@@ -368,6 +380,7 @@ export default async function update({
 
   if (!needsSync && !dryRun) {
     console.log(`  ${c.green('✓')} Everything matches its sources (v${pkg.version}).`)
+    reportLessonsRuleOverflow(projectRoot, ides)
     if (forAPerson > 0) {
       console.log(
         `  ${c.yellow('!')} ${forAPerson} MCP server entr${forAPerson === 1 ? 'y needs' : 'ies need'} fixing by hand, ` +
@@ -843,6 +856,7 @@ export default async function update({
   for (const problem of lessons.problems) {
     console.log(`  ${c.yellow('!')} Left .opencastle/${problem.split(' ')[0]} out of the lessons index — ${problem.slice(problem.indexOf(' ') + 1)}`)
   }
+  reportLessonsRuleOverflow(projectRoot, ides)
   for (const rel of legacyDeleted) {
     console.log(`  ${c.yellow('-')} Removed ${rel}, which its assistant never read ${c.dim(`(its servers are now in ${configBesideLegacy(rel, ides)})`)}`)
   }

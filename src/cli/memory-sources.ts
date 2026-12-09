@@ -27,8 +27,22 @@ export interface MemoryCandidate {
   title: string
   /** The lesson body: home directory written as ~, checked for credentials. */
   body: string
-  /** Recorded on the lesson, so the same memory is never promoted twice. */
+  /**
+   * Recorded on the lesson, so the same memory is never promoted twice:
+   * `<assistant>-memory:<file or block>#<hash of its text>`.
+   */
   source: string
+}
+
+/**
+ * A memory's source without its hash: which assistant, and which file or
+ * block. It stays the same when the memory is edited, so `promote memory`
+ * finds the lesson it wrote before and updates it, rather than writing
+ * another beside it.
+ */
+export function memoryKey(source: string): string {
+  const hash = source.lastIndexOf('#')
+  return hash === -1 ? source : source.slice(0, hash + 1)
 }
 
 export interface MemorySource {

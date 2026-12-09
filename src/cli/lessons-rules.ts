@@ -1,6 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { LESSONS_DIR, readLessons, syncLessons, type Lesson, type LessonsSync } from './lessons.js'
+import {
+  INDEX_BUDGET_TOKENS,
+  LESSONS_DIR,
+  LESSONS_INDEX,
+  estimateTokens,
+  newestFirst,
+  readLessons,
+  syncLessons,
+  type Lesson,
+  type LessonsSync,
+} from './lessons.js'
 
 /**
  * The team's lessons, in a file each assistant loads before every task on its
@@ -20,6 +30,10 @@ import { LESSONS_DIR, readLessons, syncLessons, type Lesson, type LessonsSync } 
  * lesson — `opencastle lesson`, `promote memory`, a convoy run, `sync` —
  * rewrites it at once, and `sync --check` holds it to the lessons, not to the
  * compile.
+ *
+ * Unlike the index, it has a budget. It used to list every active lesson, and
+ * one project's rule grew to over a hundred of them, many with titles
+ * hundreds of characters long, paid for on every task.
  */
 
 export const LESSON_RULES: Readonly<Record<string, { path: string; frontmatter: string }>> = {
@@ -38,25 +52,120 @@ export function isLessonRule(rel: string): boolean {
   return Object.values(LESSON_RULES).some((r) => r.path === norm)
 }
 
-/** The rule's text: the active lessons, titles and paths, newest first in each category. */
+/** The longest title the rule shows. The index keeps every title whole. */
+export const RULE_TITLE_MAX = 160
+
+/**
+ * A title as the rule shows it: one line, and past RULE_TITLE_MAX characters
+ * cut at the last word that fits, ending in "…". A memory's description
+ * becomes its lesson's title, and those run to several hundred characters.
+ */
+export function ruleTitle(title: string): string {
+  const one = title.replace(/\s+/g, ' ').trim()
+  if (one.length <= RULE_TITLE_MAX) return one
+  // One character is kept for the ellipsis.
+  const space = one.lastIndexOf(' ', RULE_TITLE_MAX - 1)
+  const kept = (space > 0 ? one.slice(0, space) : one.slice(0, RULE_TITLE_MAX - 1)).replace(/[\s,;:\-–—(]+$/, '')
+  return `${kept || one.slice(0, RULE_TITLE_MAX - 1)}…`
+}
+
+const HEADER = [
+  '<!-- Written by OpenCastle from .opencastle/lessons/ — edit the lessons, not this file. -->',
+  '',
+  '# Team lessons',
+  '',
+  'What agents on this team confirmed the hard way, each reviewed in a pull request.',
+  'Before a task, open the lessons that touch it.',
+  '',
+]
+
+function entry(l: Lesson): string {
+  return `- **${ruleTitle(l.title)}** — \`${l.severity}\`, ${l.category} · \`.opencastle/${LESSONS_DIR}/${l.file}\``
+}
+
+function leftOut(count: number): string {
+  return (
+    `${count} older ${count === 1 ? 'lesson is' : 'lessons are'} only in \`.opencastle/${LESSONS_INDEX}\`: ` +
+    'search it for your task’s area before you start.'
+  )
+}
+
+/**
+ * The rule's lines after its frontmatter, and how many active lessons it
+ * lists and leaves out.
+ *
+ * Every assistant loads the rule before every task, so it is held to the
+ * index's budget. Every `high` lesson is listed whatever it costs; then the
+ * others, newest first, while the rule stays within the budget. The ones left
+ * out are still in the index, which the rule's last line points to. The
+ * budget counts the rule without its frontmatter, so every assistant's rule
+ * lists the same lessons.
+ */
+function composeRule(lessons: Lesson[]): { lines: string[]; listed: number; omitted: number } {
+  const active = lessons.filter((l) => l.status === 'active').sort(newestFirst)
+  const high = active.filter((l) => l.severity === 'high')
+  const rest = active.filter((l) => l.severity !== 'high')
+  const lines = [...HEADER]
+  if (active.length === 0) lines.push('No lessons yet.')
+  lines.push(...high.map(entry))
+  // The text is the lines joined and ended by a newline, so a line adds its
+  // length and one; the closing note adds a blank line as well.
+  let chars = lines.join('\n').length + 1
+  let shown = 0
+  for (const l of rest) {
+    const next = chars + entry(l).length + 1
+    const remaining = rest.length - shown - 1
+    const note = remaining > 0 ? 1 + leftOut(remaining).length + 1 : 0
+    if (estimateTokens(next + note) > INDEX_BUDGET_TOKENS) break
+    chars = next
+    shown++
+  }
+  lines.push(...rest.slice(0, shown).map(entry))
+  const omitted = rest.length - shown
+  if (omitted > 0) lines.push('', leftOut(omitted))
+  return { lines, listed: high.length + shown, omitted }
+}
+
+/**
+ * The rule's text: every active `high` lesson, then the others newest first
+ * while the rule stays within INDEX_BUDGET_TOKENS, each by title and path.
+ */
 export function renderLessonsRule(ide: string, lessons: Lesson[]): string | null {
   const rule = LESSON_RULES[ide]
   if (!rule) return null
-  const active = lessons.filter((l) => l.status === 'active').sort((a, b) => (a.added < b.added ? 1 : -1))
-  const lines = [
-    '<!-- Written by OpenCastle from .opencastle/lessons/ — edit the lessons, not this file. -->',
-    '',
-    '# Team lessons',
-    '',
-    'What agents on this team confirmed the hard way, each reviewed in a pull request.',
-    'Before a task, open the lessons that touch it.',
-    '',
-  ]
-  if (active.length === 0) lines.push('No lessons yet.')
-  for (const l of active) {
-    lines.push(`- **${l.title.replace(/\s+/g, ' ').trim()}** — \`${l.severity}\`, ${l.category} · \`.opencastle/${LESSONS_DIR}/${l.file}\``)
+  return `${rule.frontmatter}${composeRule(lessons).lines.join('\n')}\n`
+}
+
+/** How many active lessons the rule lists, and how many it leaves to the index alone. */
+export function lessonsRuleCoverage(lessons: Lesson[]): { listed: number; omitted: number } {
+  const { listed, omitted } = composeRule(lessons)
+  return { listed, omitted }
+}
+
+/**
+ * What the rule leaves out in this project, or null when it lists every
+ * active lesson or none of the project's assistants loads a rule.
+ */
+export function lessonsRuleOverflow(projectRoot: string, ides: readonly string[]): { listed: number; omitted: number } | null {
+  if (!ides.some((ide) => LESSON_RULES[ide])) return null
+  const coverage = lessonsRuleCoverage(readLessons(join(projectRoot, '.opencastle')).lessons)
+  return coverage.omitted > 0 ? coverage : null
+}
+
+/**
+ * What `promote memory` and `sync` tell the person running them when the rule
+ * leaves lessons out. The hook's run says nothing — a session ending reaches
+ * nobody — so these are the places a person sees it.
+ */
+export function lessonsRuleOverflowNotice(overflow: { listed: number; omitted: number }): { detail: string; fix: string } {
+  const { listed, omitted } = overflow
+  return {
+    detail:
+      `The lessons rule agents load before every task lists ${listed} ${listed === 1 ? 'lesson' : 'lessons'} and leaves out ` +
+      `${omitted} older ${omitted === 1 ? 'one' : 'ones'}, to stay within about ${INDEX_BUDGET_TOKENS.toLocaleString('en-US')} tokens; ` +
+      `agents find ${omitted === 1 ? 'it' : 'them'} only by searching .opencastle/${LESSONS_INDEX}.`,
+    fix: 'Merge the lessons that recur into the skill or file they are about, then run npx opencastle lesson archive <id> --into <file>.',
   }
-  return `${rule.frontmatter}${lines.join('\n')}\n`
 }
 
 /** The assistants this project compiles for, from its manifest. */

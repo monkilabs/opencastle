@@ -218,6 +218,14 @@ export function findLesson(lessons: Lesson[], idOrFile: string): Lesson | undefi
 const byDate = (a: Lesson, b: Lesson): number =>
   a.added < b.added ? -1 : a.added > b.added ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 
+/**
+ * Newest first, and on one day by file name, last first: the order the lessons
+ * rule has always listed them in, now spelled out so a tie cannot depend on
+ * how the sort happens to treat equal dates.
+ */
+export const newestFirst = (a: Lesson, b: Lesson): number =>
+  a.added > b.added ? -1 : a.added < b.added ? 1 : a.file > b.file ? -1 : a.file < b.file ? 1 : 0
+
 /** One line of Markdown, whatever a title holds. */
 function inline(text: string): string {
   return text.replace(/[\r\n]+/g, ' ').trim()
@@ -493,9 +501,9 @@ export function staleCitations(projectRoot: string, lessons: Lesson[]): StaleCit
   return out
 }
 
-/** The check `doctor` runs on a project's lessons. */
 /**
- * What the index may cost before doctor suggests pruning it, in tokens.
+ * What the index may cost before doctor suggests pruning it, in tokens, and
+ * what the lessons rule each assistant loads may cost at all.
  *
  * Agents read the index before every task, so each active lesson is paid for
  * on every task, by every agent, whatever the task is. Around forty one-line
@@ -505,6 +513,12 @@ export function staleCitations(projectRoot: string, lessons: Lesson[]): StaleCit
  */
 export const INDEX_BUDGET_TOKENS = 2000
 
+/** The lock's chars/4 estimate, here so this module stays free of the compiler. */
+export function estimateTokens(chars: number): number {
+  return Math.ceil(chars / 4)
+}
+
+/** The check `doctor` runs on a project's lessons. */
 export function checkLessons(projectRoot: string): {
   ok: boolean
   label: string
@@ -549,9 +563,8 @@ export function checkLessons(projectRoot: string): {
     }
   }
   // Active lessons only: archiving is the remedy, and it does not shrink the
-  // archived list. The lock's chars/4 estimate, inline, so this module stays
-  // free of the compiler.
-  const indexTokens = Math.ceil(renderIndex(active).length / 4)
+  // archived list.
+  const indexTokens = estimateTokens(renderIndex(active).length)
   if (indexTokens > INDEX_BUDGET_TOKENS) {
     return {
       ok: true,

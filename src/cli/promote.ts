@@ -3,9 +3,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { checkSkill } from './agent-plugin.js'
-import { LESSONS_DIR, newLessonId, readLessons, renderLesson, today, type Lesson } from './lessons.js'
-import { refreshLessons } from './lessons-rules.js'
-import { readMemoryDir, readRepositoryMemory, type MemorySource } from './memory-sources.js'
+import { LESSONS_DIR, newLessonId, newestFirst, readLessons, renderLesson, today, type Lesson } from './lessons.js'
+import { lessonsRuleOverflow, lessonsRuleOverflowNotice, manifestIdes, refreshLessons } from './lessons-rules.js'
+import { memoryKey, readMemoryDir, readRepositoryMemory, type MemoryCandidate, type MemorySource } from './memory-sources.js'
 import { scanForSecrets } from './secret-scan.js'
 import { getOrchestratorRoot } from './copy.js'
 import { c } from './prompt.js'
@@ -48,9 +48,11 @@ const HELP = `
                       VS Code's repository memory (Copilot Chat), and the
                       Codex memories whose directory is this repository.
                       Memories about you, credentials, and ones already
-                      promoted are left out; your home directory is written
-                      as ~. Cursor keeps its memories on its servers and
-                      Copilot Memory lives on GitHub; neither can be read.
+                      promoted are left out; a memory edited since it was
+                      promoted updates its lesson in place. Your home
+                      directory is written as ~. Cursor keeps its memories
+                      on its servers and Copilot Memory lives on GitHub;
+                      neither can be read.
 
   Options:
     --to <dir>      skill: a baseline or Agent Plugin directory to put it in
@@ -219,6 +221,102 @@ function promoteSkill(pkgRoot: string, args: string[], dryRun: boolean): void {
 
 export { claudeMemoryDir } from './memory-sources.js'
 
+/** What `promote memory` does with one memory. */
+type MemoryPlan =
+  /** A lesson records its exact source: it has not changed since. */
+  | { kind: 'unchanged' }
+  | { kind: 'new' }
+  /** A lesson written from an earlier version of it: rewritten in place. */
+  | { kind: 'update'; lesson: Lesson }
+  /** Its lesson was merged into a skill or file, which is where it changes now. */
+  | { kind: 'archived'; lesson: Lesson }
+
+/** An older lesson from the same memory as the one kept, written before lessons were updated in place. */
+interface Duplicate {
+  lesson: Lesson
+  of: Lesson
+}
+
+/**
+ * What to do with each memory, and the duplicate lessons to report.
+ *
+ * A memory's source ends in a hash of its text, so the source alone sees an
+ * edited memory as a new one, and every edit used to write another lesson. Its
+ * key — the source without the hash — finds the lesson an earlier version
+ * became, which is updated instead. Lessons from before that share a key are
+ * duplicates: the newest active one is kept, and the others are reported so
+ * someone can archive them.
+ */
+function planMemories(sources: MemorySource[], lessons: Lesson[]): { plans: Map<MemoryCandidate, MemoryPlan>; duplicates: Map<MemoryCandidate, Duplicate[]> } {
+  const byKey = new Map<string, Lesson[]>()
+  for (const l of [...lessons].sort(newestFirst)) {
+    if (!l.source) continue
+    const key = memoryKey(l.source)
+    byKey.set(key, [...(byKey.get(key) ?? []), l])
+  }
+  const candidates = sources.flatMap((s) => s.candidates)
+  const plans = new Map<MemoryCandidate, MemoryPlan>()
+  // Each lesson belongs to one memory. One assistant can keep two stores for a
+  // folder, each with a file of the same name, and those must not take turns
+  // rewriting one lesson.
+  const claimed = new Set<Lesson>()
+  const kept = new Map<string, { memory: MemoryCandidate; lesson: Lesson }>()
+  const claim = (memory: MemoryCandidate, lesson: Lesson): void => {
+    claimed.add(lesson)
+    const key = memoryKey(memory.source)
+    if (!kept.has(key)) kept.set(key, { memory, lesson })
+  }
+  // Unchanged memories first, wherever they are in the list: the lesson that
+  // records a memory's exact source is that memory's, and no other's to update.
+  for (const memory of candidates) {
+    const exact = (byKey.get(memoryKey(memory.source)) ?? []).find((l) => l.source === memory.source)
+    if (!exact) continue
+    plans.set(memory, { kind: 'unchanged' })
+    claim(memory, exact)
+  }
+  const planned = new Set<string>()
+  for (const memory of candidates) {
+    if (plans.has(memory)) continue
+    // The same memory twice in one run, from two stores: one lesson.
+    if (planned.has(memory.source)) {
+      plans.set(memory, { kind: 'unchanged' })
+      continue
+    }
+    planned.add(memory.source)
+    const same = byKey.get(memoryKey(memory.source)) ?? []
+    const earlier = same.find((l) => l.status === 'active' && !claimed.has(l))
+    if (earlier) {
+      plans.set(memory, { kind: 'update', lesson: earlier })
+      claim(memory, earlier)
+      continue
+    }
+    const archived = same.find((l) => l.status === 'archived')
+    if (archived && !same.some((l) => l.status === 'active')) plans.set(memory, { kind: 'archived', lesson: archived })
+    else plans.set(memory, { kind: 'new' })
+  }
+  const duplicates = new Map<MemoryCandidate, Duplicate[]>()
+  for (const [key, { memory, lesson: of }] of kept) {
+    const others = (byKey.get(key) ?? []).filter((l) => l.status === 'active' && !claimed.has(l))
+    if (others.length > 0) duplicates.set(memory, others.map((lesson) => ({ lesson, of })))
+  }
+  return { plans, duplicates }
+}
+
+function archivedWhy(lesson: Lesson): string {
+  return lesson.mergedInto
+    ? `its lesson is archived into ${lesson.mergedInto}, so update that file instead`
+    : `its lesson .opencastle/${LESSONS_DIR}/${lesson.file} is archived, so update the file it was merged into instead`
+}
+
+interface MemoryReport {
+  shared: Array<{ assistant: string; lesson: string }>
+  updated: Array<{ assistant: string; lesson: string }>
+  left: Array<{ assistant: string; memory: string; why: string }>
+  duplicates: Array<{ assistant: string; lesson: string; of: string }>
+}
+
+const lessonPath = (file: string): string => `.opencastle/${LESSONS_DIR}/${file}`
+
 function promoteMemory(args: string[], dryRun: boolean): void {
   // --json is how the assistants' hooks run it: one line of JSON, no prose,
   // and exit 0 whatever happens, because a hook's exit code means something to
@@ -227,7 +325,7 @@ function promoteMemory(args: string[], dryRun: boolean): void {
   const json = args.includes('--json')
   const stop = (message: string): void => {
     if (!json) fail(message)
-    console.log(JSON.stringify({ shared: [], left: [], note: message }))
+    console.log(JSON.stringify({ ...emptyReport(), note: message }))
   }
   const projectRoot = projectRootFrom(process.cwd())
   const customizations = join(projectRoot, '.opencastle')
@@ -252,22 +350,37 @@ function promoteMemory(args: string[], dryRun: boolean): void {
 
   refreshLessons(customizations)
   const { lessons } = readLessons(customizations)
-  const promoted = new Set(lessons.map((l) => l.source).filter((s): s is string => Boolean(s)))
+  const { plans, duplicates } = planMemories(sources, lessons)
   const taken = new Set(lessons.map((l) => l.id))
-  const written: string[] = []
-  const shared: Array<{ assistant: string; lesson: string }> = []
-  const left: Array<{ assistant: string; memory: string; why: string }> = []
+  const report = emptyReport()
+  let changed = 0
 
   if (!json) console.log(`\n  🏰 ${c.bold('Promote memory')}`)
   for (const source of sources) {
     const wrote: string[] = []
+    const rewrote: Array<[string, string]> = []
+    const repeats: Array<Duplicate & { memory: string }> = []
     const skipped = [...source.skipped]
     for (const memory of source.candidates) {
-      if (promoted.has(memory.source)) {
+      repeats.push(...(duplicates.get(memory) ?? []).map((d) => ({ ...d, memory: memory.label })))
+      const plan = plans.get(memory) ?? { kind: 'new' }
+      if (plan.kind === 'unchanged') {
         skipped.push([memory.label, 'already a lesson'])
         continue
       }
-      promoted.add(memory.source)
+      if (plan.kind === 'archived') {
+        skipped.push([memory.label, archivedWhy(plan.lesson)])
+        continue
+      }
+      if (plan.kind === 'update') {
+        // The memory is the lesson's source of truth: what it says now replaces
+        // what it said. What the team set on the lesson — its category,
+        // severity, citations and when they were verified — stays.
+        const lesson: Lesson = { ...plan.lesson, title: memory.title, body: memory.body, source: memory.source }
+        rewrote.push([lessonPath(lesson.file), memory.label])
+        if (!dryRun) writeFileSync(join(customizations, LESSONS_DIR, lesson.file), renderLesson(lesson))
+        continue
+      }
       const id = newLessonId(memory.title, today(), taken)
       taken.add(id)
       const lesson: Omit<Lesson, 'file'> = {
@@ -281,35 +394,55 @@ function promoteMemory(args: string[], dryRun: boolean): void {
         source: memory.source,
         body: memory.body,
       }
-      wrote.push(`${LESSONS_DIR}/${id}.md`)
+      wrote.push(lessonPath(`${id}.md`))
       if (!dryRun) {
         mkdirSync(join(customizations, LESSONS_DIR), { recursive: true })
         writeFileSync(join(customizations, LESSONS_DIR, `${id}.md`), renderLesson(lesson))
       }
     }
-    written.push(...wrote)
-    shared.push(...wrote.map((w) => ({ assistant: source.assistant, lesson: `.opencastle/${w}` })))
-    left.push(...skipped.filter(([, why]) => why !== 'already a lesson').map(([memory, why]) => ({ assistant: source.assistant, memory, why })))
+    changed += wrote.length + rewrote.length
+    report.shared.push(...wrote.map((lesson) => ({ assistant: source.assistant, lesson })))
+    report.updated.push(...rewrote.map(([lesson]) => ({ assistant: source.assistant, lesson })))
+    report.left.push(...skipped.filter(([, why]) => why !== 'already a lesson').map(([memory, why]) => ({ assistant: source.assistant, memory, why })))
+    report.duplicates.push(...repeats.map((d) => ({ assistant: source.assistant, lesson: lessonPath(d.lesson.file), of: lessonPath(d.of.file) })))
     if (json) continue
     console.log(`\n  ${c.bold(source.assistant)} ${c.dim(`from ${tilde(source.where)}`)}`)
-    for (const w of wrote) console.log(`  ${c.green(dryRun ? '+' : '✓')} ${dryRun ? 'Would write' : 'Wrote'} .opencastle/${w}`)
+    for (const w of wrote) console.log(`  ${c.green(dryRun ? '+' : '✓')} ${dryRun ? 'Would write' : 'Wrote'} ${w}`)
+    for (const [lesson, memory] of rewrote) {
+      console.log(`  ${c.green(dryRun ? '~' : '✓')} ${dryRun ? 'Would update' : 'Updated'} ${lesson} ${c.dim(`(${memory} has changed)`)}`)
+    }
     for (const [file, why] of skipped) console.log(`  ${c.dim(`- ${file}: ${why}`)}`)
+    for (const d of repeats) {
+      console.log(
+        `  ${c.yellow('!')} ${lessonPath(d.lesson.file)} is an older copy of ${d.memory}, which ${lessonPath(d.of.file)} holds — archive it: ` +
+          c.cyan(`npx opencastle lesson archive ${d.lesson.id} --into ${lessonPath(d.of.file)}`),
+      )
+    }
   }
-  if (!dryRun && written.length > 0) refreshLessons(customizations)
+  if (!dryRun && changed > 0) refreshLessons(customizations)
 
   if (json) {
-    console.log(JSON.stringify({ shared, left }))
+    console.log(JSON.stringify(report))
     return
   }
-  if (written.length === 0) console.log(`\n  ${c.dim('Nothing new to promote.')}\n`)
+  if (changed === 0) console.log(`\n  ${c.dim('Nothing new to promote.')}`)
   else if (!dryRun) {
-    console.log(
-      `\n  ${c.dim('Each is category general, severity medium: set them, and add --cite where a lesson is about code.')}` +
-        `\n  ${c.dim('The pull request that commits them is where the team agrees.')}\n`,
-    )
-  } else {
-    console.log('')
+    if (report.shared.length > 0) {
+      console.log(`\n  ${c.dim('Each new lesson is category general, severity medium: set them, and add --cite where a lesson is about code.')}`)
+    }
+    console.log(`${report.shared.length > 0 ? '' : '\n'}  ${c.dim('The pull request that commits them is where the team agrees.')}`)
   }
+  // Said here and by sync, which a person runs. The hook's run reaches nobody.
+  const overflow = lessonsRuleOverflow(projectRoot, manifestIdes(projectRoot))
+  if (overflow) {
+    const notice = lessonsRuleOverflowNotice(overflow)
+    console.log(`\n  ${c.yellow('!')} ${notice.detail}\n    ${c.dim(notice.fix)}`)
+  }
+  console.log('')
+}
+
+function emptyReport(): MemoryReport {
+  return { shared: [], updated: [], left: [], duplicates: [] }
 }
 
 export default async function promote({ pkgRoot, args }: CliContext): Promise<void> {
@@ -325,7 +458,7 @@ export default async function promote({ pkgRoot, args }: CliContext): Promise<vo
   try {
     promoteMemory(rest, dryRun)
   } catch (err) {
-    console.log(JSON.stringify({ shared: [], left: [], note: (err as Error).message }))
+    console.log(JSON.stringify({ ...emptyReport(), note: (err as Error).message }))
   }
 }
 

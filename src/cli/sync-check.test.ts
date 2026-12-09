@@ -94,6 +94,25 @@ describe('drift detection', () => {
     expect(drift.map((d) => d.kind)).toEqual(['outdated'])
   })
 
+  it('agrees with the rule when it leaves lessons out for its budget', async () => {
+    mkdirSync(join(projectRoot, '.opencastle', 'lessons'), { recursive: true })
+    for (let i = 0; i < 120; i++) {
+      const id = `2026-10-${String(1 + (i % 28)).padStart(2, '0')}-quirk-${String(i).padStart(3, '0')}`
+      writeFileSync(
+        join(projectRoot, '.opencastle', 'lessons', `${id}.md`),
+        renderLesson({
+          id, title: `The build needs one more environment variable set, quirk number ${i}`, category: 'terminal', severity: 'medium',
+          added: id.slice(0, 10), citations: [], status: 'active', body: 'Set it first.',
+        }),
+      )
+    }
+    await install()
+    refreshLessons(join(projectRoot, '.opencastle'))
+    const rule = readFileSync(join(projectRoot, '.github', 'instructions', 'opencastle-lessons.instructions.md'), 'utf8')
+    expect(rule).toMatch(/\d+ older lessons are only in `\.opencastle\/LESSONS-LEARNED\.md`/)
+    expect((await buildCheckReport(pkgRoot, projectRoot)).drift).toEqual([])
+  })
+
   it('catches a generated file edited in place', async () => {
     await install()
     const target = join(projectRoot, '.github', 'agents', 'developer.agent.md')

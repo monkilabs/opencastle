@@ -729,7 +729,7 @@ by hand, and the record never came out consistent enough to rely on.
 | `ci` | Write a GitHub Actions workflow running `sync --check` and `review`, and optionally CODEOWNERS lines |
 | `baseline` | Scaffold (`init`) or validate (`check`) a baseline package — one that `init` creates is also an Agent Plugin |
 | `plugin` | Check an Agent Plugin, build Claude Code's files from it (`build`), write marketplace files for a directory of them (`index`) |
-| `promote` | Copy a personal skill into the team's sources or a baseline (`skill`), or what Claude Code, VS Code and Codex remember about this repository into lessons (`memory`, read by `memory-sources.ts`). Compiling for Claude Code or VS Code adds a hook that runs it when an agent stops (`memory-hooks.ts`). Claude Code, VS Code, Cursor and Windsurf get a lessons rule they load on their own (`lessons-rules.ts`); Codex, OpenCode and Antigravity read the index by instruction |
+| `promote` | Copy a personal skill into the team's sources or a baseline (`skill`), or what Claude Code, VS Code and Codex remember about this repository into lessons (`memory`, read by `memory-sources.ts`); a memory edited since it was promoted updates its lesson in place. Compiling for Claude Code or VS Code adds a hook that runs it when an agent stops (`memory-hooks.ts`). Claude Code, VS Code, Cursor and Windsurf get a lessons rule they load on their own (`lessons-rules.ts`): every `high` lesson, then the newest within the index's token budget, the rest named by count; Codex, OpenCode and Antigravity read the index by instruction |
 | `fleet` | OpenCastle and baseline versions, and MCP server spread, across many repositories' locks |
 | `convoy` | Experimental: plan multi-step work and run it with agents in parallel |
 

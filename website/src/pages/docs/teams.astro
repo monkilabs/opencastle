@@ -870,7 +870,10 @@ $ npx opencastle baseline check opencastle-baseline
             <strong>Every assistant loads the lessons on its own.</strong> Claude Code reads
             <code>.claude/rules/opencastle-lessons.md</code>, VS Code
             <code>.github/instructions/opencastle-lessons.instructions.md</code>, Cursor and Windsurf an always-on rule:
-            the active lessons, titles and paths, rewritten whenever a lesson is written. Codex, OpenCode and
+            every <code>high</code> lesson, then the newest others that fit in about 2,000 tokens, titles and paths,
+            rewritten whenever a lesson is written. Its last line says how many older lessons are only in the index
+            and tells the agent to search it; <code>sync</code> and <code>promote memory</code> say so too, which is
+            the cue to merge the lessons that recur into the skill they are about. Codex, OpenCode and
             Antigravity have one root file, so their agents read the index by instruction, and record a lesson
             themselves, as the <strong>self-improvement</strong> skill describes.
           </p>
