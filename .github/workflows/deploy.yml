@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Good runs take under 3 minutes.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -59,6 +61,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Usually seconds, but GitHub can take several minutes to publish a Pages
+    # deployment (7 at most so far). deploy-pages gives up by itself after 10,
+    # so this bound only catches a runner that hangs.
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
