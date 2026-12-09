@@ -11,6 +11,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Good runs take under 3 minutes. Bounded like CI's check: this job
+    # installs, type-checks, builds and tests the same way before it publishes.
+    timeout-minutes: 15
     # No loop to guard against: this workflow pushes a tag and nothing else, so
     # it never produces the commit on main that used to re-trigger it.
     permissions:

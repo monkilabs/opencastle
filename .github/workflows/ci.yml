@@ -16,6 +16,8 @@ jobs:
   check:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # Good runs take under 5 minutes.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
