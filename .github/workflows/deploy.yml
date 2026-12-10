@@ -20,9 +20,9 @@ jobs:
     # Good runs take under 3 minutes.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # astro 7 requires Node >=22.23.4. A bare `22` can resolve to an
           # older 22.x cached on the runner; the range downloads one if so.
@@ -56,7 +56,7 @@ jobs:
           node tools/dashboard-demo/assemble.mjs tools/dashboard-demo/snapshot website/dist/dashboard
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: website/dist
 
@@ -73,4 +73,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
