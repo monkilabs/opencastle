@@ -59,7 +59,7 @@
     "@astrojs/sitemap": "^3.7.0",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "^4.1.12",
-    "astro": "^5.5.0",
+    "astro": "^7.4.7",
     "playwright": "^1.58.2",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
