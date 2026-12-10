@@ -32,9 +32,23 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Only main's tip is released. When several merges land close together,
+      # the concurrency group keeps the newest run queued behind this one, and
+      # that run releases these commits as well. Releasing an older commit also
+      # cannot finish: GitHub refuses a tag pushed with GITHUB_TOKEN on a commit
+      # behind a main that has since changed a workflow file, as an update to
+      # that workflow, and by then the version was already on npm.
       - name: Determine version bump
         id: bump
         run: |
+          TIP=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$TIP" != "$GITHUB_SHA" ]; then
+            echo "main is at ${TIP}, past ${GITHUB_SHA}: the run for ${TIP} releases these commits"
+            echo "type=none" >> "$GITHUB_OUTPUT"
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # Find commits since last version tag
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           if [ -z "$LAST_TAG" ]; then
@@ -52,9 +66,9 @@ jobs:
           echo "$COMMITS"
 
           # Check for breaking changes
-          if echo "$COMMITS" | grep -qiE 'BREAKING CHANGE|^[a-z]+!:'; then
+          if grep -qiE 'BREAKING CHANGE|^[a-z]+!:' <<< "$COMMITS"; then
             echo "type=major" >> "$GITHUB_OUTPUT"
-          elif echo "$COMMITS" | grep -qE '^feat(\(.+\))?:'; then
+          elif grep -qE '^feat(\(.+\))?:' <<< "$COMMITS"; then
             echo "type=minor" >> "$GITHUB_OUTPUT"
           else
             echo "type=patch" >> "$GITHUB_OUTPUT"
@@ -103,14 +117,30 @@ jobs:
       # 1.0.0, say — and ships exactly as written. Bumping it as well would turn
       # the 1.0.0 a PR asked for into a 1.1.0 nobody did. Either way a release
       # never goes backwards into a version npm would then serve as `latest`.
+      #
+      # The last release is the higher of the last tag and npm's `latest`. npm
+      # can hold a version no tag records, published by a run whose tag push
+      # then failed; bumping the tag alone would pick that version again, and
+      # npm refuses it with E409.
       - name: Determine next version
         if: steps.bump.outputs.type != 'none'
         id: version
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           PKG=$(node -p "require('./package.json').version")
+          NAME=$(node -p "require('./package.json').name")
           TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           TAG=${TAG#v}
-          # "ahead" when package.json is higher than the last tag.
+          # Empty before the first publish: npm answers E404.
+          REGISTRY=$(npm view "$NAME" version 2>/dev/null || echo "")
+          # Prints the highest of the versions given, ignoring empty ones.
+          LAST=$(node -e '
+            const part = (s) => s.split(".").map(Number)
+            const cmp = (a, b) => { for (let i = 0; i < 3; i++) { const d = (part(a)[i] || 0) - (part(b)[i] || 0); if (d) return d } return 0 }
+            console.log(process.argv.slice(1).filter(Boolean).sort(cmp).pop() ?? "")
+          ' "$TAG" "$REGISTRY")
+          # "ahead" when package.json is higher than the last release.
           AHEAD=$(node -e '
             const [a, b] = process.argv.slice(1).filter(Boolean)
             if (!b) { console.log("no-tag"); process.exit(0) }
@@ -120,15 +150,15 @@ jobs:
               if ((x[i] || 0) !== (y[i] || 0)) { console.log((x[i] || 0) > (y[i] || 0) ? "ahead" : "behind"); process.exit(0) }
             }
             console.log("same")
-          ' "$PKG" "$TAG")
-          echo "package.json=$PKG, last tag=${TAG:-none} ($AHEAD)"
+          ' "$PKG" "$LAST")
+          echo "package.json=$PKG, last tag=${TAG:-none}, npm latest=${REGISTRY:-none} ($AHEAD)"
 
           if [ "$AHEAD" = "ahead" ]; then
             NEW_VERSION="v$PKG"
             echo "new=$NEW_VERSION" >> "$GITHUB_OUTPUT"
             echo "Releasing $NEW_VERSION as written in package.json"
           else
-            BASE=${TAG:-$PKG}
+            BASE=${LAST:-$PKG}
             # In the runner only — nothing commits this file.
             npm version "$BASE" --no-git-tag-version --allow-same-version >/dev/null
             NEW_VERSION=$(npm version ${{ steps.bump.outputs.type }} --no-git-tag-version)
@@ -157,52 +187,83 @@ jobs:
         if: steps.bump.outputs.type != 'none'
         run: npm test
 
-      - name: Publish
+      # The tag goes on first, and the publish follows it.
+      #
+      # This used to commit the bump and `git push origin main --follow-tags`,
+      # which the branch ruleset rejects: "Changes must be made through a pull
+      # request." Tags are not covered by the ruleset, and a tag is all the next
+      # run needs. The tag then came after the publish, so a refused tag left a
+      # version on npm that no tag recorded, and the next run picked that
+      # version again. Tagged first, a refused tag stops the run before npm, and
+      # a failed publish takes its tag back off.
+      #
+      # main can move during the install, build and test run, so the check from
+      # the first step runs again here.
+      - name: Tag the release
         if: steps.bump.outputs.type != 'none'
+        id: tag
+        run: |
+          TAG="${{ steps.version.outputs.new }}"
+          TAGGED=$(git ls-remote --tags origin "refs/tags/${TAG}" | cut -f1)
+          TIP=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$TAGGED" = "$GITHUB_SHA" ]; then
+            echo "⏭️ ${TAG} already tags ${GITHUB_SHA} — skipping"
+          elif [ -n "$TAGGED" ]; then
+            echo "::error::${TAG} already tags ${TAGGED}, not ${GITHUB_SHA}."
+            exit 1
+          elif [ "$TIP" != "$GITHUB_SHA" ]; then
+            echo "main moved to ${TIP} during the build: the run for ${TIP} releases these commits"
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          else
+            git tag "${TAG}" "$GITHUB_SHA"
+            git push origin "${TAG}"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish
+        if: steps.bump.outputs.type != 'none' && steps.tag.outputs.superseded != 'true'
         id: publish
         run: |
-          # Check if this version already exists on npm (idempotent re-runs)
+          TAG="${{ steps.version.outputs.new }}"
           PKG_NAME=$(node -p "require('./package.json').name")
           PKG_VERSION=$(node -p "require('./package.json').version")
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version 2>/dev/null; then
-            echo "⏭️ ${PKG_NAME}@${PKG_VERSION} already published — skipping"
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-          elif npm publish --ignore-scripts --access public; then
-            echo "skipped=false" >> "$GITHUB_OUTPUT"
-          else
+          # A re-run after a publish that went through: npm records the commit
+          # each version came from.
+          FROM=$(npm view "${PKG_NAME}@${PKG_VERSION}" gitHead 2>/dev/null || echo "")
+          if [ "$FROM" = "$GITHUB_SHA" ]; then
+            echo "⏭️ ${PKG_NAME}@${PKG_VERSION} is already published from ${GITHUB_SHA} — skipping"
+            exit 0
+          fi
+
+          LOG="$RUNNER_TEMP/npm-publish.log"
+          if npm publish --ignore-scripts --access public 2>&1 | tee "$LOG"; then
+            exit 0
+          fi
+
+          # Off again, so the version is free for the next run to release.
+          if [ "${{ steps.tag.outputs.created }}" = "true" ] && ! git push --delete origin "${TAG}"; then
+            echo "::error::${TAG} is still on ${GITHUB_SHA} with nothing published. Delete it before the next release: git push --delete origin ${TAG}"
+          fi
+
+          echo "::error::npm rejected the publish of ${PKG_NAME}@${PKG_VERSION}."
+          if grep -q E404 "$LOG"; then
             # The credential passed `npm whoami` and still could not publish, so
             # the account is authenticated but not authorized for this package —
             # a granular token scoped elsewhere, or an account that is not a
             # maintainer. npm reports both as a 404 on the PUT.
-            echo "::error::npm rejected the publish of ${PKG_NAME}@${PKG_VERSION}."
             echo "::error::A 404 on PUT for a package that exists means the token is not authorized to write to it, not that the package is missing."
             echo "::error::Check that the NPM_TOKEN account maintains ${PKG_NAME}, and that a granular token lists it with read-write."
-            exit 1
+          elif grep -q E409 "$LOG"; then
+            # npm can take minutes to list a version it has accepted, so the
+            # version step can miss one published moments before.
+            echo "::error::npm already holds ${PKG_VERSION}, or is still processing a publish of it. The next run bumps past the version npm lists as latest."
           fi
+          exit 1
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      # A tag on the commit that was published, and nothing else.
-      #
-      # This used to commit the bump and `git push origin main --follow-tags`,
-      # which the branch ruleset rejects: "Changes must be made through a pull
-      # request." The publish had already succeeded by then, so the release
-      # reached npm and the repository kept no record of it — no tag, no
-      # release, and a version the next run would try to publish again. Tags are
-      # not covered by the ruleset, and a tag is all the next run needs.
-      - name: Tag the release
-        if: steps.bump.outputs.type != 'none'
-        run: |
-          TAG="${{ steps.version.outputs.new }}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "⏭️ ${TAG} already tagged — skipping"
-          else
-            git tag "${TAG}" "$GITHUB_SHA"
-            git push origin "${TAG}"
-          fi
-
       - name: Create GitHub Release
-        if: steps.bump.outputs.type != 'none'
+        if: steps.bump.outputs.type != 'none' && steps.tag.outputs.superseded != 'true'
         run: |
           # Check if release already exists (idempotent re-runs)
           if gh release view "${{ steps.version.outputs.new }}" &>/dev/null; then
@@ -220,7 +281,9 @@ jobs:
 
       - name: Summary
         run: |
-          if [ "${{ steps.bump.outputs.type }}" != "none" ]; then
+          if [ "${{ steps.bump.outputs.superseded }}" = "true" ] || [ "${{ steps.tag.outputs.superseded }}" = "true" ]; then
+            echo "⏭️ main moved past this commit — the run for the newer commit releases it" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ steps.bump.outputs.type }}" != "none" ]; then
             echo "📦 Published opencastle@${{ steps.version.outputs.new }} (${{ steps.bump.outputs.type }} bump)" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "⏭️ No new commits since last release — skipped" >> "$GITHUB_STEP_SUMMARY"
