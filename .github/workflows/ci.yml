@@ -101,8 +101,14 @@ jobs:
           # generated config is no longer hidden, and the check is clean.
           grep -q NEVER_TOUCH_PAYMENTS CLAUDE.md.opencastle-backup
           test "$(grep -c 'OpenCastle managed — regenerated' CLAUDE.md)" = "1"
-          ! git check-ignore -q CLAUDE.md
-          ! git check-ignore -q .claude/agents/architect.agent.md
+          # `if`, not `! cmd`: bash's errexit ignores a negated command, so a
+          # bare `! git check-ignore` could never fail this step.
+          for f in CLAUDE.md .claude/agents/architect.agent.md; do
+            if git check-ignore -q "$f"; then
+              echo "::error::$f is still git-ignored after the upgrade" >&2
+              exit 1
+            fi
+          done
           git check-ignore -q .opencastle/logs
           node "$GITHUB_WORKSPACE/bin/cli.mjs" sync --check
           node "$GITHUB_WORKSPACE/bin/cli.mjs" doctor
