@@ -23,3 +23,25 @@ jobs:
           node-version: 22
       - name: Every pinned MCP server exists on the registry
         run: node scripts/mcp-pins.mjs
+
+  # A failed scheduled run tells the team in Telegram, through the shared action
+  # and this repository's ALERT_WEBHOOK_URL secret. Otherwise GitHub emails only
+  # whoever last changed the cron line. Other runs fail in front of whoever
+  # started them. An unset secret fails this job, so the alert is never silent.
+  alert:
+    name: Tell the team
+    needs: check
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Send the Telegram alert
+        uses: monkilabs/.github/actions/notify-webhook@15326968123be3023e02aa6b72c42c0d726a3b2c # monkilabs/.github#4
+        with:
+          webhook-url: ${{ secrets.ALERT_WEBHOOK_URL }}
+          what: MCP pin check failure alert
+          text: |-
+            ❌ ${{ github.repository }}: weekly MCP pin check failed
+            check=${{ needs.check.result }}
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
