@@ -1,0 +1,69 @@
+# Dependency updates.
+#
+# Every push to main publishes a patch release (publish.yml), so each
+# dependency PR merged on its own becomes a release of its own. Grouping keeps
+# that to one PR, and one release, per batch:
+#
+# - Security updates: the fixes of one ecosystem arrive as one PR, as soon as
+#   an advisory does. The `security` groups take minor and patch only; a fix
+#   that needs a major arrives on its own, because `ignore` does not hold
+#   security updates back.
+# - Version updates: once a month, minor and patch only, after a 5-day
+#   cooldown so a broken or yanked release is usually caught upstream first.
+#   Production and development dependencies are separate groups, so a red bump
+#   of one kind never holds up the other. A major is a deliberate PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    versioning-strategy: increase
+    commit-message:
+      prefix: build(deps)
+      prefix-development: build(deps-dev)
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+    groups:
+      security:
+        applies-to: security-updates
+        update-types:
+          - minor
+          - patch
+        patterns:
+          - '*'
+      production:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
+      development:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+
+  # Actions are pinned by major tag (actions/checkout@v4); the whole set,
+  # majors included, arrives as one PR a month.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+      actions:
+        patterns:
+          - '*'
