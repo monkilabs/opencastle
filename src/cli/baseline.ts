@@ -78,6 +78,10 @@ function files(name: string, cliVersion: string): Record<string, string> {
   // The assistants a repository extending this compiles for, unless it has
   // chosen its own (init --ides, or the ones its manifest records). The ids:
   // vscode, cursor, claude-code, opencode, windsurf, codex, antigravity.
+  // Releases from before "ides" stop on it as an unknown setting. When you set
+  // it, require ${cliVersion} or later: "opencastle": ">=${cliVersion}" here, and
+  // the same range in package.json peerDependencies, so npm warns a repository
+  // on an older release when it installs this.
   // "ides": ["claude-code", "vscode"],
   // Every repository that extends this baseline is held to this policy.
   // A repository can tighten it in its own .opencastle/config.json, never relax it.
