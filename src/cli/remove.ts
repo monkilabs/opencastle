@@ -1,6 +1,6 @@
 import { resolve, relative, dirname } from 'node:path'
 import { unlink, readFile, rename } from 'node:fs/promises'
-import { existsSync, readdirSync, rmdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readManifest } from './manifest.js'
 import { removeDirIfExists } from './copy.js'
 import { removeGitignoreBlock, predictGitignoreStrip, LOCAL_DIRS } from './gitignore.js'
@@ -8,7 +8,7 @@ import { confirm, select, closePrompts, c } from './prompt.js'
 import { memoryHookPaths, stripMemoryHooks } from './memory-hooks.js'
 import { LESSON_RULES } from './lessons-rules.js'
 import { stripManagedBlockFromFile, predictStripFile } from './managed-block.js'
-import { resolveManagedPaths, ownerOf, removeOwnedFiles } from './managed-paths.js'
+import { resolveManagedPaths, ownerOf, removeOwnedFiles, pruneEmptyDirs } from './managed-paths.js'
 import { stripManagedMcpServers, getMcpConfigRelPath, willKeepSomethingAfterStrip, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
 import { priorTeam, priorIntegrations } from './lock.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
@@ -135,27 +135,6 @@ async function previewCoOwned(
   }
 
   return out
-}
-
-/**
- * Remove `dirs` that are now empty, and any empty parents up to `stop`.
- *
- * Never recursive and never forced: an entry inside means the user has
- * something there, and it stays.
- */
-function pruneEmptyDirs(dirs: Iterable<string>, stop: string): void {
-  for (const dir of dirs) {
-    let current = dir
-    while (current.startsWith(stop) && current !== stop) {
-      try {
-        if (readdirSync(current).length > 0) break
-        rmdirSync(current)
-      } catch {
-        break
-      }
-      current = dirname(current)
-    }
-  }
 }
 
 /**

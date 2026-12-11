@@ -102,6 +102,16 @@ describe('memory hooks', () => {
     stripMemoryHooks(dir)
     expect(existsSync(join(dir, CLAUDE_SETTINGS))).toBe(false)
   })
+
+  it('takes back only the hooks of the assistants it is given, for a target init drops', () => {
+    writeMemoryHooks(dir, ['claude-code', 'vscode'], '1.8.0')
+    expect(memoryHookPaths(dir, ['vscode'])).toEqual([VSCODE_HOOK_FILE])
+    expect(stripMemoryHooks(dir, ['vscode'])).toEqual([VSCODE_HOOK_FILE])
+    expect(ourCommands()).toHaveLength(1)
+    expect(stripMemoryHooks(dir, ['claude-code'])).toEqual([CLAUDE_SETTINGS])
+    expect(existsSync(join(dir, CLAUDE_SETTINGS))).toBe(false)
+    expect(stripMemoryHooks(dir, ['cursor'])).toEqual([])
+  })
 })
 
 describe('the memory of an assistant the project is not compiled for', () => {

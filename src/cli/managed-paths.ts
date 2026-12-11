@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, rmdirSync, rmSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import type { IdeAdapter, ManagedPaths, Manifest } from './types.js'
 import { CLAUDE_COMMANDS_DIR } from './command-namespace.js'
@@ -167,6 +167,27 @@ export function removeOwnedFiles(projectRoot: string, dir: string, owns: (_rel: 
     // As above.
   }
   return removed
+}
+
+/**
+ * Remove `dirs` that are now empty, and any empty parents up to `stop`.
+ *
+ * Never recursive and never forced: an entry inside means the user has
+ * something there, and it stays.
+ */
+export function pruneEmptyDirs(dirs: Iterable<string>, stop: string): void {
+  for (const dir of dirs) {
+    let current = dir
+    while (current.startsWith(stop) && current !== stop) {
+      try {
+        if (readdirSync(current).length > 0) break
+        rmdirSync(current)
+      } catch {
+        break
+      }
+      current = dirname(current)
+    }
+  }
 }
 
 /**

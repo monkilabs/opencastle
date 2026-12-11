@@ -75,6 +75,14 @@ function files(name: string, cliVersion: string): Record<string, string> {
     '.claude-plugin/plugin.json': JSON.stringify(claudeManifestFor(manifest), null, 2) + '\n',
     [`${EXTENSION_NAMESPACE}/config.json`]: `{
   "$schema": "${CONFIG_SCHEMA_URL}",
+  // The assistants a repository extending this compiles for, unless it has
+  // chosen its own (init --ides, or the ones its manifest records). The ids:
+  // vscode, cursor, claude-code, opencode, windsurf, codex, antigravity.
+  // Releases from before "ides" stop on it as an unknown setting, before they
+  // read an "opencastle" range here. When you set it, add "peerDependencies":
+  // { "opencastle": ">=${cliVersion}" } to package.json: npm warns a repository
+  // on an older release when it installs this, which no setting here can do.
+  // "ides": ["claude-code", "vscode"],
   // Every repository that extends this baseline is held to this policy.
   // A repository can tighten it in its own .opencastle/config.json, never relax it.
   "policy": {
@@ -143,7 +151,7 @@ Our AI assistant standard. It is two things at once:
 | \`mcp.json\` | MCP servers every assistant can start as they are | Every assistant |
 | \`${EXTENSION_NAMESPACE}/instructions/\` | Loaded by every assistant before every task | OpenCastle |
 | \`${EXTENSION_NAMESPACE}/agents/\`, \`prompts/\`, \`workflows/\` | Optional | OpenCastle |
-| \`${EXTENSION_NAMESPACE}/config.json\` | Servers that need variables, and the policy | OpenCastle |
+| \`${EXTENSION_NAMESPACE}/config.json\` | Servers that need variables, the policy, and the assistants to compile for | OpenCastle |
 | \`.claude-plugin/plugin.json\`, \`.mcp.json\` | Claude Code's copies — \`npm run build\` writes them | Claude Code |
 
 ## Adopting it in a repository

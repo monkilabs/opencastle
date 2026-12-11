@@ -74,7 +74,7 @@ const args = expandEqualsForm(rawArgs)
 // command given it is refused rather than run as if it had not been.
 const GLOBAL_FLAGS = ['--help', '-h', '--debug']
 const COMMAND_FLAGS = {
-  init: ['--allow-downgrade', '--customize', '--dry-run', '--dryRun', '--reconfigure', '--yes', '-y'],
+  init: ['--allow-downgrade', '--customize', '--dry-run', '--dryRun', '--ides', '--reconfigure', '--yes', '-y'],
   sync: ['--allow-downgrade', '--check', '--dry-run', '--dryRun', '--force', '--json', '--reconfigure', '--yes'],
   update: ['--allow-downgrade', '--check', '--dry-run', '--dryRun', '--force', '--json', '--reconfigure', '--yes'],
   doctor: [],

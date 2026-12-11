@@ -26,8 +26,10 @@ import {
   usesTeamSources,
   formatIssues,
   requiredEnvVars,
+  PROJECT_IDES_NOTE,
   type ResolvedSources,
 } from './layers.js'
+import type { TeamIssue } from './team-config.js'
 import { buildLock, writeLock, readLock, LOCK_REL, priorTeam, priorIntegrations } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
@@ -207,6 +209,10 @@ export default async function update({
   // Agent files kept as the team's below: the compile writes each under its
   // `.agent.md` name, so the sweep removes the original, already copied.
   const adoptedAgents = new Set<string>()
+  // `ides` in the project's own config, which nothing reads. Printed with the
+  // team's notes when this compiles, and on its own when nothing changed, or a
+  // run that finds everything current never mentions it.
+  let idesNote: TeamIssue | undefined
   // The team's sources, checked before anything is written. A baseline that is
   // not installed or a server the policy forbids is a compile error: better no
   // output than output that quietly leaves the team's standard out.
@@ -221,6 +227,7 @@ export default async function update({
       reportTeamIssues(early)
       process.exit(1)
     }
+    idesNote = early.issues.find((i) => i.message === PROJECT_IDES_NOTE)
     // A baseline older than the one the lock records is a node_modules from
     // before the bump, and compiling would quietly take the repository back to
     // it: the next commit downgrades the team's standard with nobody choosing
@@ -381,6 +388,9 @@ export default async function update({
   if (!needsSync && !dryRun) {
     console.log(`  ${c.green('✓')} Everything matches its sources (v${pkg.version}).`)
     reportLessonsRuleOverflow(projectRoot, ides)
+    if (idesNote) {
+      for (const line of formatIssues([idesNote])) console.log(`  ${c.yellow(line)}`)
+    }
     if (forAPerson > 0) {
       console.log(
         `  ${c.yellow('!')} ${forAPerson} MCP server entr${forAPerson === 1 ? 'y needs' : 'ies need'} fixing by hand, ` +

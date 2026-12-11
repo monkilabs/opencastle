@@ -224,6 +224,26 @@ cycle is an error.
   nothing and `sync --check` fails. A server a *higher* layer's policy refuses
   is left out instead, as is an integration server the policy refuses: that is
   how a repository opts out of a baseline's server. The lock records why.
+- **Targets** ([`targets.ts`](src/cli/targets.ts)). `init` takes the
+  assistants from the first of: `--ides`, the ones the manifest records (with
+  any whose config has appeared since), the `ides` of the highest baseline
+  that names any, detection. `--ides` replaces the recorded set, so the same
+  command gives the same tree everywhere. A target it leaves out loses the
+  files its compile writes, found by compiling it into a scratch directory
+  and still holding that text, line endings aside as `sync --check` compares;
+  from a skills folder an earlier release wrote where no assistant reads, the
+  skills OpenCastle still compiles; and its part of the shared files: a root
+  file's block, its MCP servers, its lessons rule and memory hook
+  ([`drop-targets.ts`](src/cli/drop-targets.ts)). A folder that is a link
+  loses the link, and nothing is read, removed or rewritten through one; a
+  path the manifest records that is absolute, holds `..` or leads through a
+  link is named and left alone. Every other file in its folders stays, a
+  generated one edited by hand too, and is named in the plan and after the
+  run; the skills and agents among them become the team's. A drop checks
+  every path before it removes one, and the manifest is written last, so a
+  run that stops is finished by running it again. `ides` in a
+  project's own `config.json` is a warning, not an input: the manifest is the
+  project's answer, and `sync` compiles for it without changing it.
 - **Team MCP servers** are written in each target's variable syntax
   ([`mcp.ts`](src/cli/mcp.ts)): `${NAME}` for Claude Code, `${env:NAME}` for
   Cursor and Windsurf, `{env:NAME}` for OpenCode. VS Code forwards a plain
@@ -719,7 +739,7 @@ by hand, and the record never came out consistent enough to rely on.
 | Command | Purpose |
 |---------|---------|
 | *(none)* | Project status: targets, drift, and the next command to run |
-| `init` | Set up the project from detected stack and existing assistant config |
+| `init` | Set up the project from detected stack and existing assistant config, or for the assistants `--ides` names |
 | `sync` | Recompile every configured target from source |
 | `add <pack>` | Adopt an integration and recompile |
 | `doctor` | Diagnose configuration problems, and warn when an assistant the project is not compiled for keeps memories about it the team does not have (`checkMemoryReach` in `memory-hooks.ts`) |

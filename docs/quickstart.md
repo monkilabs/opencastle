@@ -117,6 +117,10 @@ npx opencastle init --customize
 Answer **y** to re-initialize, tick the extra assistants, and accept the
 detected stack. Each assistant gets its own format from the same source.
 
+To name them without a prompt, list every assistant the project should have,
+by id: `npx opencastle init --yes --ides claude-code,vscode,cursor`. The list
+replaces the one the manifest records, so leave none out.
+
 ## 6. Keep it honest in CI
 
 ```bash

@@ -28,6 +28,12 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "Baselines to build on: package names (installed as devDependencies; the lockfile pins the version) or paths starting with ./ or ../, relative to this file."
     },
+    "ides": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "enum": ["vscode", "cursor", "claude-code", "opencode", "windsurf", "codex", "antigravity"] },
+      "description": "In a baseline: the assistants a repository extending it compiles for when it has not chosen its own. opencastle init --ides and the assistants a repository's manifest records come first; the highest baseline that names any wins. Not read from a repository's own config."
+    },
     "exclude": {
       "type": "array",
       "items": {

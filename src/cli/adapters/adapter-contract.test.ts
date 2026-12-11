@@ -9,6 +9,19 @@ import type { StackConfig } from '../types.js'
 const pkgRoot = resolve(import.meta.dirname, '..', '..', '..')
 
 /**
+ * `init --ides` and a baseline's `ides` take the keys of IDE_ADAPTERS, and the
+ * help, the errors and the docs call them the adapters' ids: one name each.
+ */
+describe('every adapter is registered under its own IDE_ID', () => {
+  for (const key of Object.keys(IDE_ADAPTERS)) {
+    it(key, async () => {
+      const adapter = await IDE_ADAPTERS[key]()
+      expect('IDE_ID' in adapter && adapter.IDE_ID).toBe(key)
+    })
+  }
+})
+
+/**
  * What every adapter owes its caller, asserted once for all seven.
  *
  * The two worst reporting bugs of this branch were the same shape: a field
