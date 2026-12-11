@@ -2,11 +2,11 @@
  * How a drop describes itself, and what stops one before it starts. The
  * removal itself runs through the built CLI in init-ides.test.ts.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, afterEach } from 'vitest'
-import { checkDrop, describeDrop, keptFiles, noDrop, type DropPlan } from './drop-targets.js'
+import { checkDrop, describeDrop, keptFiles, noDrop, offLimits, type DropPlan } from './drop-targets.js'
 
 const plan = (over: Partial<DropPlan>): DropPlan => ({ ...noDrop(), ides: ['cursor'], ...over })
 
@@ -63,5 +63,59 @@ describe('checkDrop', () => {
     expect(checkDrop(dir, plan({ remove: ['.cursor/rules/a.mdc', '.cursor/rules/b.mdc', '.cursor/rules/gone.mdc'] }))).toEqual([
       '.cursor/rules/a.mdc is a folder where a file was expected',
     ])
+  })
+
+  it('stops a plan that names a path outside the project, whoever made it', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    expect(checkDrop(dir, plan({ remove: ['/etc/hosts'], blocks: ['../AGENTS.md'] }))).toEqual([
+      '/etc/hosts: not a path inside the project',
+      '../AGENTS.md: not a path inside the project',
+    ])
+  })
+})
+
+describe('offLimits', () => {
+  let dir: string
+  let away = ''
+  afterEach(() => {
+    for (const d of [dir, away]) if (d) rmSync(d, { recursive: true, force: true })
+    away = ''
+  })
+
+  it('lets a drop touch a path in the project, there or not yet', () => {
+    // The temp folder is reached through a link on macOS (/var is one): the
+    // project's own path is not held against it.
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    writeFileSync(join(dir, 'AGENTS.md'), 'a\n')
+    expect(offLimits(dir, 'AGENTS.md', true)).toBeNull()
+    expect(offLimits(dir, '.cursor/rules/', false)).toBeNull()
+    expect(offLimits(dir, '.cursor/rules/x.mdc', true)).toBeNull()
+  })
+
+  it('refuses an absolute path and one with ..', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    expect(offLimits(dir, '/etc/hosts', false)).toBe('not a path inside the project')
+    expect(offLimits(dir, '../x/AGENTS.md', true)).toBe('not a path inside the project')
+    expect(offLimits(dir, '.codex/../../x/', false)).toBe('not a path inside the project')
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a path through a link, out of the project or inside it, and a link that leads nowhere', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    away = mkdtempSync(join(tmpdir(), 'oc-away-'))
+    mkdirSync(join(dir, '.claude'))
+    writeFileSync(join(dir, 'AGENTS.md'), 'a\n')
+    symlinkSync(away, join(dir, '.codex'))
+    symlinkSync('.claude', join(dir, '.cursor'))
+    symlinkSync('AGENTS.md', join(dir, 'CLAUDE.md'))
+    symlinkSync('nowhere.md', join(dir, 'GEMINI.md'))
+
+    expect(offLimits(dir, '.codex/agents/', false)).toMatch(/^leads outside the project, to .*oc-away-[^/]+\/agents$/)
+    expect(offLimits(dir, '.cursor/rules/x.mdc', false)).toBe('goes through a link, to .claude/rules/x.mdc')
+    // Rewritten in place, a root file that is a link is another file.
+    expect(offLimits(dir, 'CLAUDE.md', true)).toBe('goes through a link, to AGENTS.md')
+    expect(offLimits(dir, 'GEMINI.md', true)).toBe('a link that leads nowhere')
+    // Unlinked, a link is only itself: the folder it sits in is what counts.
+    expect(offLimits(dir, 'CLAUDE.md', false)).toBeNull()
+    expect(offLimits(dir, '.codex', false)).toBeNull()
   })
 })

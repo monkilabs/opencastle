@@ -159,7 +159,7 @@ function sameContent(freshPath: string, actualPath: string): boolean {
  * run, with no way to make it pass. This is new exposure: until the generated
  * config was committed, git never touched it.
  */
-function normaliseEndings(text: string): string {
+export function normaliseEndings(text: string): string {
   return text.replace(/\r\n/g, '\n')
 }
 

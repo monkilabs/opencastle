@@ -8,7 +8,7 @@
  * order is the flag, the manifest, a baseline's `ides`, then detection.
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -77,6 +77,11 @@ function dirs(root: string): string[] {
     .map((e) => relative(root, join(e.parentPath, e.name)).split('\\').join('/'))
     .filter((p) => !/^\.(git|opencastle)(\/|$)/.test(p))
     .sort()
+}
+
+/** Every file under `root` but `.git/`, with its text. */
+function contents(root: string): Record<string, string> {
+  return Object.fromEntries(files(root).map((rel) => [rel, readFileSync(join(root, rel), 'utf8')]))
 }
 
 /** The manifest, less the times it records. */
@@ -346,6 +351,164 @@ describe.skipIf(!built)('init --ides', () => {
     // The manifest no longer records `.codex/config.toml` as created, though
     // this run found it already gone.
     expectSameTree(project, other)
+  })
+
+  it("takes from a legacy skills folder only the skills OpenCastle compiles, and keeps and names someone's own", () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+    const unslop = readFileSync(join(project, '.agents/skills/unslop/SKILL.md'), 'utf8')
+    write(project, {
+      // The same skill and file as the compile writes today: goes, whatever its text.
+      '.codex/skills/git-workflow/SKILL.md': '# old\n',
+      // The text the compile writes, under another name, with CRLF: goes.
+      '.codex/skills/renamed/SKILL.md': unslop.replace(/\n/g, '\r\n'),
+      // Neither: stays.
+      '.codex/skills/my-own/SKILL.md': '# Mine\n',
+    })
+    const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+    expect(out).toContain(".codex/skills/my-own/SKILL.md (not known to be OpenCastle's)")
+    expect(out).toMatch(/\.codex\/skills\/: 2 files, written by an earlier release/)
+    expect(files(project).filter((p) => p.startsWith('.codex/'))).toEqual(['.codex/skills/my-own/SKILL.md'])
+    expect(readFileSync(join(project, '.codex/skills/my-own/SKILL.md'), 'utf8')).toBe('# Mine\n')
+    // The folders the removed skills left empty went.
+    expect(dirs(project).filter((p) => p.startsWith('.codex'))).toEqual(['.codex', '.codex/skills', '.codex/skills/my-own'])
+  })
+
+  it('removes generated files with CRLF line endings, as a Windows checkout writes them', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,cursor')
+    const cursor = files(project).filter((p) => /^\.(cursor|agents)\//.test(p) || p === '.cursorrules')
+    for (const rel of cursor) writeFileSync(join(project, rel), readFileSync(join(project, rel), 'utf8').replace(/\n/g, '\r\n'))
+    expect(readFileSync(join(project, '.cursor/rules/opencastle-lessons.mdc'), 'utf8')).toContain('\r\n')
+
+    const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+    expect(out).not.toContain('differs from what OpenCastle generated')
+    ok(project, 'sync', '--check')
+    const other = fresh()
+    ok(other, 'init', '--yes', '--ides', 'claude-code')
+    expectSameTree(project, other)
+  })
+
+  it('names a path the manifest records outside the project, and leaves it as it was', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+    const away = fresh()
+    // A block of ours in a file outside the project: the drop strips that
+    // block from each co-owned file the manifest records.
+    write(away, { 'AGENTS.md': readFileSync(join(project, 'AGENTS.md'), 'utf8'), 'rules/a.md': 'a\n' })
+    const up = relative(project, away).split('\\').join('/')
+    const manifest = JSON.parse(readFileSync(join(project, '.opencastle/manifest.json'), 'utf8')) as Manifest
+    manifest.managedPaths?.merged?.push(`${up}/AGENTS.md`)
+    manifest.managedPaths?.framework.push(`${away}/rules/`)
+    writeFileSync(join(project, '.opencastle/manifest.json'), JSON.stringify(manifest, null, 2))
+    const before = contents(away)
+
+    // Named in the plan, before it asks.
+    const r = answer(project, 'y\nn\n', 'init', '--ides', 'claude-code')
+    expect(r.out).toContain('Set this up?')
+    const plan = r.out.slice(0, r.out.indexOf('Set this up?'))
+    expect(plan).toContain(`${up}/AGENTS.md (not a path inside the project)`)
+    expect(plan).toContain(`${away}/rules/ (not a path inside the project)`)
+
+    const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+    expect(out).toContain(`${up}/AGENTS.md (not a path inside the project)`)
+    expect(contents(away)).toEqual(before)
+    expect(ides(project)).toEqual(['claude-code'])
+  })
+
+  describe.skipIf(process.platform === 'win32')('links', () => {
+    it('unlinks a legacy skills folder that is a link out of the project, and leaves what it points to', () => {
+      ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+      const away = fresh()
+      // Text the drop would take, were it to follow the link.
+      write(away, { 'git-workflow/SKILL.md': readFileSync(join(project, '.agents/skills/git-workflow/SKILL.md'), 'utf8'), 'mine/SKILL.md': '# Mine\n' })
+      symlinkSync(away, join(project, '.codex/skills'))
+      const before = contents(away)
+
+      const dry = ok(project, 'init', '--yes', '--dry-run', '--ides', 'claude-code')
+      expect(dry).toContain('.codex/skills: a link; only the link goes, not what it points to')
+      expect(dry).not.toContain('.codex/skills/')
+      ok(project, 'init', '--yes', '--ides', 'claude-code')
+      expect(contents(away)).toEqual(before)
+      expect(existsSync(join(project, '.codex'))).toBe(false)
+      const other = fresh()
+      ok(other, 'init', '--yes', '--ides', 'claude-code')
+      expectSameTree(project, other)
+    })
+
+    it("unlinks a link to a kept target's folder, and never lists or removes a file through it", () => {
+      ok(project, 'init', '--yes', '--ides', 'claude-code,codex,cursor')
+      symlinkSync('../.agents/skills', join(project, '.codex/skills'))
+      const before = contents(join(project, '.agents/skills'))
+
+      const dry = ok(project, 'init', '--yes', '--dry-run', '--ides', 'claude-code,cursor')
+      expect(dry).toContain('.codex/skills: a link; only the link goes, not what it points to')
+      expect(dry).not.toContain('.codex/skills/')
+      expect(dry).not.toContain('- .agents/skills/')
+      const out = ok(project, 'init', '--yes', '--ides', 'claude-code,cursor')
+      // The kept target found every file of its own in place.
+      expect(out).toContain('Created 0 files')
+      expect(contents(join(project, '.agents/skills'))).toEqual(before)
+      expect(existsSync(join(project, '.codex'))).toBe(false)
+      ok(project, 'sync', '--check')
+      const other = fresh()
+      ok(other, 'init', '--yes', '--ides', 'claude-code,cursor')
+      expectSameTree(project, other)
+    })
+
+    it('unlinks a framework folder that is a link, and leaves the folder it points to as it was', () => {
+      ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+      const away = fresh()
+      renameSync(join(project, '.codex/agents'), join(away, 'agents'))
+      symlinkSync(join(away, 'agents'), join(project, '.codex/agents'))
+      const before = contents(away)
+
+      const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+      expect(out).toContain('.codex/agents: a link; only the link goes, not what it points to')
+      expect(contents(away)).toEqual(before)
+      expect(Object.keys(before).length).toBeGreaterThan(5)
+      expect(existsSync(join(project, '.codex'))).toBe(false)
+      const other = fresh()
+      ok(other, 'init', '--yes', '--ides', 'claude-code')
+      expectSameTree(project, other)
+    })
+
+    it("keeps a link inside a dropped folder as someone's, where a generated file would be", () => {
+      ok(project, 'init', '--yes', '--ides', 'claude-code,cursor')
+      const away = fresh()
+      const rule = files(project).find((p) => p.startsWith('.cursor/rules/') && !p.includes('opencastle-lessons'))
+      if (!rule) throw new Error('no generated Cursor rule')
+      // The generated rule's own path and text, so only the link stops the
+      // drop taking it.
+      const text = readFileSync(join(project, rule), 'utf8')
+      write(away, { 'shared.mdc': text })
+      rmSync(join(project, rule))
+      symlinkSync(join(away, 'shared.mdc'), join(project, rule))
+
+      const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+      expect(out).toContain(`${rule} (not written by OpenCastle)`)
+      expect(lstatSync(join(project, rule)).isSymbolicLink()).toBe(true)
+      expect(files(project).filter((p) => p.startsWith('.cursor/'))).toEqual([])
+      expect(readFileSync(join(project, rule), 'utf8')).toBe(text)
+      expect(readFileSync(join(away, 'shared.mdc'), 'utf8')).toBe(text)
+    })
+
+    it("names and leaves alone a target's folder reached through a link, and a root file that links to another", () => {
+      write(project, { 'AGENTS.md': '# House rules\n' })
+      symlinkSync('AGENTS.md', join(project, 'CLAUDE.md'))
+      ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+      const away = fresh()
+      renameSync(join(project, '.claude'), join(away, '.claude'))
+      symlinkSync(join(away, '.claude'), join(project, '.claude'))
+      const outside = contents(away)
+      const agents = readFileSync(join(project, 'AGENTS.md'), 'utf8')
+
+      const out = ok(project, 'init', '--yes', '--ides', 'codex')
+      expect(out).toContain('Left alone, as a link or the manifest points elsewhere')
+      expect(out).toMatch(/\.claude\/agents\/ \(leads outside the project, to /)
+      expect(out).toContain('CLAUDE.md (goes through a link, to AGENTS.md)')
+      expect(contents(away)).toEqual(outside)
+      // Codex's block, which CLAUDE.md shows through the link, is still there.
+      expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toBe(agents)
+      ok(project, 'sync', '--check')
+    })
   })
 
   it('asks once before --customize --ides drops a target, and changes nothing on no', () => {

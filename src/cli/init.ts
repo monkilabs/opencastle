@@ -898,6 +898,10 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     const copied = keptByDrop.some(({ why }) => why.includes('copied to'))
     console.log(`\n     ${c.dim(`OpenCastle leaves ${one ? 'it' : 'them'} as ${one ? 'it is' : 'they are'}.${copied ? ' The team compiles the copies in .opencastle/, so the originals can go.' : ''}`)}`)
   }
+  if (drop.skipped.length > 0) {
+    console.log(`\n  ${c.yellow('!')} Left alone, as a link or the manifest points elsewhere:\n`)
+    for (const { path, why } of drop.skipped) console.log(`     ${c.bold(path)} ${c.dim(`(${why})`)}`)
+  }
 
   // Files of the user's in a directory a target now owns. Left in place, so the
   // assistant keeps reading them today — but `sync` removes them, and
