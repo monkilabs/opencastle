@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, unlinkSync, type Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import { filesUnderDir } from './adapters/single-file-base.js'
 import { mergeStackIntoRepoInfo } from './detect.js'
@@ -151,11 +151,15 @@ function sameAsGenerated(abs: string, bytes: Buffer): boolean {
  * files outside the project, and `CLAUDE.md -> AGENTS.md` would have it strip
  * the block another assistant reads. So the folder `rel` sits in must be where
  * its path says, with no link on the way; with `through`, `rel` itself too,
- * for a file that is rewritten rather than unlinked.
+ * for a file that is rewritten rather than unlinked. A path is absolute by
+ * Windows' rules too, wherever this runs: a manifest written there may say
+ * `C:\…`, which would otherwise be read here as a name inside the project.
  */
 export function offLimits(projectRoot: string, rel: string, through: boolean): string | null {
   const clean = rel.replace(/[\\/]$/, '')
-  if (isAbsolute(clean) || clean.split(/[\\/]/).includes('..')) return 'not a path inside the project'
+  if (isAbsolute(clean) || win32.isAbsolute(clean) || /^[A-Za-z]:/.test(clean) || clean.split(/[\\/]/).includes('..')) {
+    return 'not a path inside the project'
+  }
   let root: string
   try {
     root = realpathSync(projectRoot)
@@ -400,6 +404,8 @@ export function checkDrop(projectRoot: string, plan: DropPlan): string[] {
     return !why
   }
   for (const rel of [...plan.remove, ...plan.links]) if (inside(rel, false)) check(rel, false)
+  // A folder loses only the empty folders in it, but that is a write there too.
+  for (const rel of [...plan.folders, ...plan.legacy]) inside(rel, false)
   for (const rel of [...plan.blocks, ...plan.mcp, ...plan.hooks]) {
     if (!inside(rel, true)) continue
     check(rel, false)
@@ -475,8 +481,10 @@ export async function applyDrop(
   }
   // After the MCP strip, not before: most targets keep their MCP config inside
   // the folder, which is not empty until it goes. A legacy skills folder may
-  // keep folders its removed skills left empty; those go too.
-  for (const rel of plan.legacy) {
+  // keep folders its removed skills left empty; those go too. So do a dropped
+  // target's: a run that stopped partway may have emptied a folder before it
+  // pruned, and run again, it removes nothing there to name that folder.
+  for (const rel of [...plan.folders, ...plan.legacy]) {
     pruneEmptyTree(resolve(projectRoot, rel))
     parents.add(dirname(resolve(projectRoot, rel.replace(/\/$/, ''))))
   }

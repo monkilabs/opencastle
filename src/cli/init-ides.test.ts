@@ -353,6 +353,22 @@ describe.skipIf(!built)('init --ides', () => {
     expectSameTree(project, other)
   })
 
+  it('leaves no empty folder when the run that stopped had already emptied whole folders', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+    // Its files are gone, so this run removes nothing from those folders, and
+    // they are not the parents of anything it removes.
+    const emptied = files(project).filter((p) => p.startsWith('.codex/prompts/') || p.startsWith('.agents/skills/git-workflow/'))
+    expect(emptied.some((p) => p.startsWith('.codex/prompts/'))).toBe(true)
+    expect(emptied.some((p) => p.startsWith('.agents/skills/git-workflow/'))).toBe(true)
+    for (const rel of emptied) rmSync(join(project, rel))
+    rmSync(join(project, '.codex/config.toml'))
+
+    ok(project, 'init', '--yes', '--ides', 'claude-code')
+    const other = fresh()
+    ok(other, 'init', '--yes', '--ides', 'claude-code')
+    expectSameTree(project, other)
+  })
+
   it("takes from a legacy skills folder only the skills OpenCastle compiles, and keeps and names someone's own", () => {
     ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
     const unslop = readFileSync(join(project, '.agents/skills/unslop/SKILL.md'), 'utf8')

@@ -72,6 +72,14 @@ describe('checkDrop', () => {
       '../AGENTS.md: not a path inside the project',
     ])
   })
+
+  it('stops a plan whose folders to prune lead outside the project', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    expect(checkDrop(dir, plan({ folders: ['../elsewhere/'], legacy: ['/tmp/skills/'] }))).toEqual([
+      '../elsewhere/: not a path inside the project',
+      '/tmp/skills/: not a path inside the project',
+    ])
+  })
 })
 
 describe('offLimits', () => {
@@ -97,6 +105,13 @@ describe('offLimits', () => {
     expect(offLimits(dir, '/etc/hosts', false)).toBe('not a path inside the project')
     expect(offLimits(dir, '../x/AGENTS.md', true)).toBe('not a path inside the project')
     expect(offLimits(dir, '.codex/../../x/', false)).toBe('not a path inside the project')
+  })
+
+  it('refuses a path a manifest written on Windows calls absolute, on any host', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    for (const rel of ['C:\\Users\\x\\AGENTS.md', 'C:/x/', 'C:x', '\\\\server\\share\\x', '\\x']) {
+      expect(offLimits(dir, rel, false), rel).toBe('not a path inside the project')
+    }
   })
 
   it.skipIf(process.platform === 'win32')('refuses a path through a link, out of the project or inside it, and a link that leads nowhere', () => {
