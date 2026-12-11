@@ -409,6 +409,7 @@ describe.skipIf(!built)('init --ides', () => {
 
     const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
     expect(out).toContain(`${up}/AGENTS.md (not a path inside the project)`)
+    expect(out).toContain(`${away}/rules/ (not a path inside the project)`)
     expect(contents(away)).toEqual(before)
     expect(ides(project)).toEqual(['claude-code'])
   })
@@ -460,6 +461,8 @@ describe.skipIf(!built)('init --ides', () => {
       symlinkSync(join(away, 'agents'), join(project, '.codex/agents'))
       const before = contents(away)
 
+      const dry = ok(project, 'init', '--yes', '--dry-run', '--ides', 'claude-code')
+      expect(dry).not.toContain('.codex/agents/')
       const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
       expect(out).toContain('.codex/agents: a link; only the link goes, not what it points to')
       expect(contents(away)).toEqual(before)
@@ -505,6 +508,8 @@ describe.skipIf(!built)('init --ides', () => {
       expect(out).toMatch(/\.claude\/agents\/ \(leads outside the project, to /)
       expect(out).toContain('CLAUDE.md (goes through a link, to AGENTS.md)')
       expect(contents(away)).toEqual(outside)
+      expect(lstatSync(join(project, '.claude')).isSymbolicLink()).toBe(true)
+      expect(lstatSync(join(project, 'CLAUDE.md')).isSymbolicLink()).toBe(true)
       // Codex's block, which CLAUDE.md shows through the link, is still there.
       expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toBe(agents)
       ok(project, 'sync', '--check')
