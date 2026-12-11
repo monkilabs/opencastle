@@ -685,6 +685,13 @@ export interface ResolveOptions {
 }
 
 /**
+ * The note for `ides` in a project's own config. `init` and `sync` print it on
+ * every run, `doctor` with the rest: a setting that is read nowhere and said
+ * nothing about looks like it works.
+ */
+export const PROJECT_IDES_NOTE = '"ides" is read only from a baseline; this repository compiles for the assistants .opencastle/manifest.json records'
+
+/**
  * Resolve every layer and merge them into one set of items, one MCP server
  * list and one policy. Never throws on bad input: problems come back as issues,
  * errors among them meaning "do not compile".
@@ -709,7 +716,7 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
       issues.push({
         level: 'warning',
         where: TEAM_CONFIG_REL,
-        message: '"ides" is read only from a baseline; this repository compiles for the assistants .opencastle/manifest.json records',
+        message: PROJECT_IDES_NOTE,
         fix: `remove it, and run npx opencastle init --ides ${config.ides.join(',')} to compile for these`,
       })
     }

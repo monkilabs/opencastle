@@ -226,20 +226,32 @@ export function checkMemoryReach(
   }
 }
 
-/** The files that hold an OpenCastle memory hook now. */
-export function memoryHookPaths(projectRoot: string): string[] {
+/**
+ * The files that hold an OpenCastle memory hook now. `ides` limits it to those
+ * assistants' hooks; without it, every one.
+ */
+export function memoryHookPaths(projectRoot: string, ides?: readonly string[]): string[] {
   const out: string[] = []
   const settings = readJson(join(projectRoot, CLAUDE_SETTINGS))
-  if (settings && settings !== 'unreadable' && JSON.stringify(withoutOurs(settings)) !== JSON.stringify(settings)) out.push(CLAUDE_SETTINGS)
-  if (existsSync(join(projectRoot, VSCODE_HOOK_FILE))) out.push(VSCODE_HOOK_FILE)
+  if (
+    (!ides || ides.includes('claude-code')) &&
+    settings &&
+    settings !== 'unreadable' &&
+    JSON.stringify(withoutOurs(settings)) !== JSON.stringify(settings)
+  ) out.push(CLAUDE_SETTINGS)
+  if ((!ides || ides.includes('vscode')) && existsSync(join(projectRoot, VSCODE_HOOK_FILE))) out.push(VSCODE_HOOK_FILE)
   return out
 }
 
-/** Take OpenCastle's hooks out: its entry from the settings, and its own hook file. */
-export function stripMemoryHooks(projectRoot: string): string[] {
+/**
+ * Take OpenCastle's hooks out: its entry from the settings, and its own hook
+ * file. `ides` limits it to those assistants' hooks, for a target `init` drops
+ * while the others stay; without it, every one.
+ */
+export function stripMemoryHooks(projectRoot: string, ides?: readonly string[]): string[] {
   const removed: string[] = []
   const settingsPath = join(projectRoot, CLAUDE_SETTINGS)
-  const current = readJson(settingsPath)
+  const current = !ides || ides.includes('claude-code') ? readJson(settingsPath) : null
   if (current && current !== 'unreadable') {
     const next = withoutOurs(current)
     if (JSON.stringify(next) !== JSON.stringify(current)) {
@@ -249,7 +261,7 @@ export function stripMemoryHooks(projectRoot: string): string[] {
     }
   }
   const hookFile = join(projectRoot, VSCODE_HOOK_FILE)
-  if (existsSync(hookFile)) {
+  if ((!ides || ides.includes('vscode')) && existsSync(hookFile)) {
     rmSync(hookFile)
     removed.push(VSCODE_HOOK_FILE)
   }

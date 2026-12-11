@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { VALID_IDES } from './adapters/index.js'
 import { nearest } from './nearest.js'
 import { resolveSources, type Layer } from './layers.js'
-import { TEAM_CONFIG_REL } from './team-config.js'
+import { TEAM_CONFIG_REL, type TeamIssue } from './team-config.js'
 import type { IdeChoice } from './types.js'
 
 /**
@@ -86,13 +86,21 @@ export function baselineTargets(layers: readonly Layer[]): BaselineTargets | nul
 }
 
 /**
- * What the project's baselines say to compile for, or null. Only a project with
- * a `.opencastle/config.json` extends anything. A baseline that does not
- * resolve names nothing here; `init` stops on it a moment later, with the
- * reason, before it writes a file.
+ * The team's sources before an assistant or an integration is chosen: what
+ * the baselines say to compile for, and what is wrong with the sources. Only a
+ * project with a `.opencastle/config.json` extends anything.
+ *
+ * `init` reads this before its first question. A baseline that named an id no
+ * adapter has stopped it only after the plan and "Set this up?". Resolved with
+ * no stack, which leaves nothing out, so an error here is one every stack has.
  */
+export function readTeamTargets(pkgRoot: string, projectRoot: string): { targets: BaselineTargets | null; issues: TeamIssue[] } {
+  if (!existsSync(join(projectRoot, TEAM_CONFIG_REL))) return { targets: null, issues: [] }
+  const resolved = resolveSources({ pkgRoot, projectRoot })
+  return { targets: baselineTargets(resolved.layers), issues: resolved.issues }
+}
+
+/** What the project's baselines say to compile for, or null. */
 export function targetsFromBaselines(pkgRoot: string, projectRoot: string): BaselineTargets | null {
-  if (!existsSync(join(projectRoot, TEAM_CONFIG_REL))) return null
-  const resolved = resolveSources({ pkgRoot, projectRoot, stack: { ides: [], techTools: [], teamTools: [] } })
-  return baselineTargets(resolved.layers)
+  return readTeamTargets(pkgRoot, projectRoot).targets
 }

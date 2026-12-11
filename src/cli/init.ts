@@ -1,32 +1,34 @@
 import { isAbsolute, resolve, relative } from 'node:path'
-import { readFile, unlink } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { multiselect, confirm, closePrompts, c } from './prompt.js'
 import { readManifest, writeManifest, createManifest, manifestMeaning } from './manifest.js'
-import { removeDirIfExists, copyDir, getOrchestratorRoot } from './copy.js'
+import { copyDir, getOrchestratorRoot } from './copy.js'
 import { updateGitignore } from './gitignore.js'
 import { getCustomizationsTransform, isPreselected } from './stack-config.js'
-import { getMcpConfigRelPath, stripManagedMcpServers, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
+import { getMcpConfigRelPath } from './mcp.js'
 import { getPluginsBySubCategory } from '../orchestrator/plugins/index.js'
 import type { PluginConfig } from '../orchestrator/plugins/types.js'
 import { detectRepoInfo, mergeStackIntoRepoInfo, formatRepoInfo, buildDetectedToolsSet, detectCurrentIde, detectAssistantConfigs } from './detect.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import { filesUnderDir } from './adapters/single-file-base.js'
 import { IDE_LABELS } from './types.js'
-import type { CliContext, CopyResults, IdeAdapter, IdeChoice, TechTool, TeamTool, StackConfig } from './types.js'
+import type { CliContext, CopyResults, IdeChoice, TechTool, TeamTool, StackConfig } from './types.js'
 import { bootstrapCustomizations } from './bootstrap.js'
-import { stripManagedBlock, stripManagedBlockFromFile } from './managed-block.js'
-import { resolveManagedPaths, declaredManagedPaths, ownerOf, removeOwnedFiles } from './managed-paths.js'
+import { stripManagedBlock } from './managed-block.js'
+import { declaredManagedPaths } from './managed-paths.js'
 import { noteUnreadable, whyLeftAlone } from './unreadable-report.js'
-import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars } from './layers.js'
+import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars, PROJECT_IDES_NOTE } from './layers.js'
 import { writeLessonRules } from './lessons-rules.js'
 import { memoryHooksDrift } from './memory-hooks.js'
-import { buildLock, writeLock, priorTeam, priorIntegrations } from './lock.js'
+import { buildLock, writeLock, priorTeam } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
-import { parseIdesFlag, targetsFromBaselines } from './targets.js'
+import { parseIdesFlag, readTeamTargets, isIdeId } from './targets.js'
+import { planDrop, applyDrop, describeDrop, noDrop } from './drop-targets.js'
+import type { TeamIssue } from './team-config.js'
 
 const INIT_HELP = `
   npx opencastle init [options]
@@ -42,9 +44,11 @@ const INIT_HELP = `
     --ides <id,…>               Compile for exactly these assistants, with no
                                 detection and no question about which. Replaces
                                 the set the manifest records, so teammates and CI
-                                get the same files; a target left out has its
-                                generated files removed. Ids: vscode, cursor,
-                                claude-code, opencode, windsurf, codex, antigravity
+                                get the same files. A target left out loses
+                                what OpenCastle generated for it; other files
+                                in its folders stay and are named. Ids: vscode,
+                                cursor, claude-code, opencode, windsurf, codex,
+                                antigravity
     --customize, --reconfigure  Choose IDEs and integrations manually
     --yes, -y                   Accept the detected setup without asking
     --dry-run                   Preview what would be changed without writing files
@@ -220,6 +224,12 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   const customize = args.includes('--customize') || args.includes('--reconfigure')
   const assumeYes = args.includes('--yes') || args.includes('-y')
 
+  // The team's sources, before any question as well. A baseline that named an
+  // id no adapter has, or did not resolve at all, stopped `init` only after it
+  // had shown the plan and asked "Set this up?".
+  const team = readTeamTargets(pkgRoot, projectRoot)
+  if (team.issues.some((i) => i.level === 'error')) stopOnSources(team.issues)
+
   // Check for existing installation
   const existing = await readManifest(projectRoot)
   let isReinit = false
@@ -273,8 +283,11 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // the project has not chosen, so one adopted later changes no repository's
   // targets behind its back.
   const recordedIdes = existing?.stack?.ides ?? existing?.ides ?? (existing?.ide ? [existing.ide] : [])
-  const fromBaseline = !flagIdes && recordedIdes.length === 0 ? targetsFromBaselines(pkgRoot, projectRoot) : null
+  const fromBaseline = !flagIdes && recordedIdes.length === 0 ? team.targets : null
   const namedBy = flagIdes ? 'from --ides' : fromBaseline ? `named by ${fromBaseline.by}` : null
+  // `ides` in the project's own config is read nowhere. `doctor` said so and
+  // nothing else did, so it looked as if it worked.
+  const idesNote = team.issues.find((i) => i.message === PROJECT_IDES_NOTE)
 
   // Detection over interrogation: propose a complete setup and ask once. The
   // full category-by-category selection is still available via --customize.
@@ -301,52 +314,10 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       existing?.stack ?? { ides: recordedIdes },
       flagIdes ?? fromBaseline?.ides,
     )
-
-    console.log('')
-    if (assistants.length > 0) {
-      console.log(`  ${c.green('Found assistant config:')}`)
-      for (const a of assistants) {
-        console.log(`    ${c.dim('•')} ${a.label} ${c.dim(`(${a.paths.join(', ')})`)}`)
-      }
-      console.log('')
-    }
-
-    console.log(`  ${c.bold('Will compile for:')}${namedBy ? c.dim(` (${namedBy})`) : ''}`)
-    for (const ide of selection.ides) {
-      const known = assistants.some((a) => a.ide === ide)
-      console.log(`    ${c.green('→')} ${IDE_LABELS[ide]}${known ? '' : c.dim(' (new)')}`)
-    }
-
-    if (selection.techTools.length > 0 || selection.teamTools.length > 0) {
-      console.log(`\n  ${c.bold('Integrations detected:')}`)
-      const all = [...selection.techTools, ...selection.teamTools]
-      console.log(`    ${c.green(all.join(', '))}`)
-    } else {
-      console.log(`\n  ${c.dim('No stack integrations detected.')}`)
-    }
-
-    console.log('')
-    if (!assumeYes && !dryRun) {
-      const ok = await confirm('Set this up?', true)
-      if (!ok) {
-        console.log(`\n  Aborted. Run ${c.cyan('npx opencastle init --customize')} to choose manually.\n`)
-        closePrompts()
-        return
-      }
-    }
   }
 
   const ides = selection.ides
 
-  // Sampled before anything is written: which co-owned MCP configs already
-  // existed. Recorded in the manifest below so the uninstall knows which files
-  // are ours to delete and which are the user's to leave alone.
-  const mcpConfigsBefore = new Map<string, boolean>(
-    ides.map((ide) => {
-      const rel = getMcpConfigRelPath(ide as IdeChoice)
-      return [rel, existsSync(resolve(projectRoot, rel))]
-    }),
-  )
   // The compiled agents name their tools in this order. A re-run lists them as
   // the manifest already does, new ones after, or adding a target re-sorts the
   // list and rewrites every agent with the same tools.
@@ -366,48 +337,105 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // ── Merge user choices into detected info ────────────────────
   const combinedRepoInfo = mergeStackIntoRepoInfo(repoInfo, stack)
 
+  // The team's sources for this stack, before the plan is shown. A repository
+  // that already carries `.opencastle/config.json` (a clone of a team project
+  // being set up again) must compile to the same standard `sync` holds it to,
+  // or refuse.
+  let resolved = resolveSources({ pkgRoot, projectRoot, stack, repoInfo: combinedRepoInfo })
+  if (hasErrors(resolved)) stopOnSources(resolved.issues)
+
+  // Which previously-installed targets are being dropped: by membership, not
+  // by comparing first elements. Adding Cursor to a Claude Code install asked
+  // "Remove Claude Code files?" while Claude Code was still selected, which
+  // reads as an offer to destroy the thing you just kept.
+  const dropped = (isReinit ? recordedIdes : []).filter((id): id is IdeChoice => isIdeId(id) && !ides.includes(id))
+  let drop = await planDrop({ pkgRoot, projectRoot, existing, dropped, keeping: ides, repoInfo })
+  const dropWhy = flagIdes
+    ? `--ides no longer names ${dropped.length === 1 ? 'it' : 'them'}`
+    : `no longer selected`
+
+  // Skills and agents another tool wrote where a target compiles them become
+  // the team's first, so this compile writes them for every assistant instead
+  // of leaving them for the next sync to sweep (foreign-skills.ts). The
+  // folders of a dropped target too: what OpenCastle did not write there
+  // stays, and the team gets the skills and agents among it.
+  const keptFramework = (await declaredManagedPaths(ides)).framework
+  const findForeign = (framework: readonly string[]) => ({
+    skills: foreignSkills(projectRoot, skillFolders(framework), new Set(resolved.items.keys())),
+    agents: foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys())),
+  })
+  let foreign = findForeign([...keptFramework, ...drop.folders])
+  const adoptedAs = (): Map<string, string> => new Map([
+    ...foreign.skills.map((f): [string, string] => [f.from, `.opencastle/skills/${f.name}/`]),
+    ...foreign.agents.map((a): [string, string] => [a.from, `.opencastle/agents/${a.name}.agent.md`]),
+  ])
+
   const ideNames = ides.map((id) => IDE_LABELS[id as IdeChoice]).join(', ')
   if (customize) {
-    // The default flow already printed this summary before confirming.
     console.log(`\n  Installing for ${c.cyan(ideNames)}...`)
     if (techTools.length > 0) console.log(`  Tech: ${c.green(techTools.join(', '))}`)
     if (teamTools.length > 0) console.log(`  Team: ${c.green(teamTools.join(', '))}`)
+    if (idesNote) printIdesNote(idesNote)
     console.log()
+    for (const line of describeDrop(drop, dropWhy, adoptedAs(), dryRun)) console.log(line)
+    // `--ides` already said which targets stay. Asking, with "no" the default,
+    // left a dropped target's files in a tree that a fresh clone running the
+    // same command would not have. Nothing of the user's goes either way.
+    if (dropped.length > 0 && !flagIdes && !dryRun) {
+      const labels = dropped.map((id) => IDE_LABELS[id]).join(', ')
+      if (!(await confirm(`Remove ${labels} files from previous installation?`, false))) {
+        drop = noDrop()
+        foreign = findForeign(keptFramework)
+      }
+    }
+  } else {
+    console.log('')
+    if (assistants.length > 0) {
+      console.log(`  ${c.green('Found assistant config:')}`)
+      for (const a of assistants) {
+        console.log(`    ${c.dim('•')} ${a.label} ${c.dim(`(${a.paths.join(', ')})`)}`)
+      }
+      console.log('')
+    }
+
+    console.log(`  ${c.bold('Will compile for:')}${namedBy ? c.dim(` (${namedBy})`) : ''}`)
+    for (const ide of ides) {
+      const known = assistants.some((a) => a.ide === ide)
+      console.log(`    ${c.green('→')} ${IDE_LABELS[ide]}${known ? '' : c.dim(' (new)')}`)
+    }
+
+    if (techTools.length > 0 || teamTools.length > 0) {
+      console.log(`\n  ${c.bold('Integrations detected:')}`)
+      console.log(`    ${c.green([...techTools, ...teamTools].join(', '))}`)
+    } else {
+      console.log(`\n  ${c.dim('No stack integrations detected.')}`)
+    }
+    // What a dropped target loses, before the one question that agrees to it.
+    const dropLines = describeDrop(drop, dropWhy, adoptedAs(), dryRun)
+    if (dropLines.length > 0) console.log('')
+    for (const line of dropLines) console.log(line)
+    if (idesNote) printIdesNote(idesNote)
+
+    console.log('')
+    if (!assumeYes && !dryRun) {
+      const ok = await confirm('Set this up?', true)
+      if (!ok) {
+        console.log(`\n  Aborted. Run ${c.cyan('npx opencastle init --customize')} to choose manually.\n`)
+        closePrompts()
+        return
+      }
+    }
   }
 
-  // The team's sources, before anything is written. A repository that already
-  // carries `.opencastle/config.json` — a clone of a team project being set up
-  // again — must compile to the same standard `sync` holds it to, or refuse.
-  let resolved = resolveSources({ pkgRoot, projectRoot, stack, repoInfo: combinedRepoInfo })
-  // Skills another tool already wrote where a target compiles them become the
-  // team's first, so this compile writes them for every assistant instead of
-  // leaving them for the next sync to sweep (foreign-skills.ts).
-  if (!dryRun && !hasErrors(resolved)) {
-    const framework = (await declaredManagedPaths(ides)).framework
-    const foreign = foreignSkills(projectRoot, skillFolders(framework), new Set(resolved.items.keys()))
-    if (foreign.length > 0) {
-      adoptForeignSkills(projectRoot, foreign)
-      console.log(`  ${c.green('✓')} Kept ${foreign.length} skill(s) another tool added — moved into .opencastle/skills/, so every assistant gets ${foreign.length === 1 ? 'it' : 'them'}:`)
-      for (const f of foreign) console.log(`     ${c.dim(`${f.from} → .opencastle/skills/${f.name}`)}`)
-    }
-    const agents = foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys()))
-    if (agents.length > 0) {
-      adoptForeignAgents(projectRoot, agents)
-      console.log(`  ${c.green('✓')} Kept ${agents.length} agent(s) another tool added — moved into .opencastle/agents/, so every assistant gets ${agents.length === 1 ? 'it' : 'them'}:`)
-      for (const a of agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
-    }
-    if (foreign.length > 0 || agents.length > 0) {
-      resolved = resolveSources({ pkgRoot, projectRoot, stack, repoInfo: combinedRepoInfo })
-    }
-  }
-  if (hasErrors(resolved)) {
-    const errors = resolved.issues.filter((i) => i.level === 'error')
-    console.error(`\n  ${c.red('✗')} The team's sources have ${errors.length} problem(s); nothing was written.\n`)
-    for (const line of formatIssues(errors)) console.error(`    ${line}`)
-    console.error('')
-    closePrompts()
-    process.exit(1)
-  }
+  // Sampled before anything is written: which co-owned MCP configs already
+  // existed. Recorded in the manifest below so the uninstall knows which files
+  // are ours to delete and which are the user's to leave alone.
+  const mcpConfigsBefore = new Map<string, boolean>(
+    ides.map((ide) => {
+      const rel = getMcpConfigRelPath(ide as IdeChoice)
+      return [rel, existsSync(resolve(projectRoot, rel))]
+    }),
+  )
 
   // ── Dry run ─────────────────────────────────────────────────────
   if (dryRun) {
@@ -424,104 +452,40 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     }
     console.log(`    ${c.green('+')} .opencastle/manifest.json`)
     console.log(`    ${c.green('+')} .gitignore (OpenCastle entries)`)
-    // The one removal `--ides` makes without asking, so the preview names it.
-    for (const id of flagIdes ? recordedIdes.filter((r) => !(ides as string[]).includes(r)) : []) {
-      console.log(`    ${c.red('-')} ${IDE_LABELS[id as IdeChoice] ?? id} files ${c.dim('(--ides no longer names it)')}`)
-    }
     console.log(`\n  ${c.dim('No files were written.')}\n`)
     closePrompts()
     return
   }
 
-  // ── Clean up previous installation on re-init ────────────────
-  if (isReinit && existing) {
-    // Which previously-installed targets are being dropped — by membership, not
-    // by comparing first elements. Adding Cursor to a Claude Code install asked
-    // "Remove Claude Code files?" while Claude Code was still selected, which
-    // reads as an offer to destroy the thing you just kept.
-    const previousIdes: string[] =
-      existing.stack?.ides ?? existing.ides ?? (existing.ide ? [existing.ide] : [])
-    const dropped = previousIdes.filter((id) => !(ides as string[]).includes(id))
-    let removeOldFiles = true
-    const labels = dropped.map((id) => IDE_LABELS[id as IdeChoice] ?? id).join(', ')
-    // `--ides` already said which targets stay. Asking, with "no" the default,
-    // left a dropped target's files in a tree that a fresh clone running the
-    // same command would not have.
-    if (dropped.length > 0 && !flagIdes) {
-      removeOldFiles = await confirm(`Remove ${labels} files from previous installation?`, false)
-    }
-    if (dropped.length > 0 && flagIdes) {
-      console.log(`  ${c.dim('→')} Removing the ${labels} files: --ides no longer names ${dropped.length === 1 ? 'it' : 'them'}`)
-    }
-    if (removeOldFiles && dropped.length > 0) {
-      // Only the targets being dropped. This used to clear *every* previously
-      // installed path — `removeOldFiles` starts true and is only ever
-      // questioned when something is dropped — so re-running `init` over a
-      // healthy install emptied the tree before writing a byte, and a failure
-      // in between (an unwritable CLAUDE.md is enough) left four empty
-      // directories and a manifest still claiming an install. The targets that
-      // survive are recompiled in place by the adapters below, which write
-      // before they sweep.
-      // `previous` is resolved against the manifest, so a path an old release
-      // recorded is still cleaned up. `keeping` is resolved against what the
-      // surviving adapters *declare today* — deliberately not from the manifest.
-      //
-      // Both sides used `resolveManagedPaths`, which unions the manifest's
-      // stored paths into its result; since `init` writes the union of every
-      // installed target there, the dropped target's directories appeared in
-      // `keeping` too and `kept.has(p)` was true for every path. Both loops
-      // were no-ops, so dropping a target left its entire tree and its managed
-      // block on disk while the manifest said it was gone.
-      const previous = await resolveManagedPaths({ ...existing, ide: dropped[0], ides: dropped })
-      const keeping = await declaredManagedPaths(ides as string[])
-      const kept = new Set([...keeping.framework, ...(keeping.merged ?? [])])
-      // And what a release before the `oc:` namespace left outside them.
-      const droppedAdapters: IdeAdapter[] = []
-      for (const id of dropped) {
-        const load = IDE_ADAPTERS[id]
-        if (load) droppedAdapters.push(await load())
-      }
-      const legacy = droppedAdapters.flatMap((a) => a.getLegacyOutputs?.(projectRoot) ?? [])
-      for (const p of [...previous.framework, ...legacy]) {
-        if (kept.has(p)) continue
-        const fullPath = resolve(projectRoot, p)
-        // A directory the target shares with the user loses only its own files.
-        const owns = ownerOf(droppedAdapters, p, projectRoot)
-        if (owns) {
-          removeOwnedFiles(projectRoot, p, owns)
-        } else if (p.endsWith('/')) {
-          await removeDirIfExists(fullPath)
-        } else if (existsSync(fullPath)) {
-          await unlink(fullPath)
-        }
-      }
-      // The dropped target's MCP config is co-owned in the same way: take back
-      // our servers, leave anything of theirs. It used to be left untouched
-      // *and* dropped from the manifest, so no later command would ever clean
-      // it — the one path by which uninstalling could not reach its own output.
-      //
-      // As `remove` does it: the team's servers come out with the integrations',
-      // and a config this install created goes once nothing of the user's is
-      // left in it. Without that, dropping Codex with `--ides` left an empty
-      // `.codex/config.toml` that a fresh run of the same command never writes.
-      const created = new Set(existing.createdConfigs ?? [])
-      for (const id of dropped) {
-        if ((ides as string[]).includes(id)) continue
-        const target = id as IdeChoice
-        const legacy = LEGACY_MCP_CONFIGS[target]
-        await stripManagedMcpServers(projectRoot, target, created.has(getMcpConfigRelPath(target)), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
-        await retireLegacyMcpConfig(projectRoot, target, legacy !== undefined && created.has(legacy), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
-      }
-
-      // Co-owned files are not ours to delete — take back only the block, and
-      // only where no surviving target still owns it (opencode and codex share
-      // AGENTS.md, so dropping one must not strip the other's block).
-      for (const p of previous.merged) {
-        if (kept.has(p)) continue
-        await stripManagedBlockFromFile(resolve(projectRoot, p))
-      }
-    }
+  if (foreign.skills.length > 0) {
+    adoptForeignSkills(projectRoot, foreign.skills)
+    const n = foreign.skills.length
+    console.log(`  ${c.green('✓')} Kept ${n} skill(s) another tool added — copied into .opencastle/skills/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
+    for (const f of foreign.skills) console.log(`     ${c.dim(`${f.from} → .opencastle/skills/${f.name}`)}`)
   }
+  if (foreign.agents.length > 0) {
+    adoptForeignAgents(projectRoot, foreign.agents)
+    const n = foreign.agents.length
+    console.log(`  ${c.green('✓')} Kept ${n} agent(s) another tool added — copied into .opencastle/agents/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
+    for (const a of foreign.agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
+  }
+  if (foreign.skills.length > 0 || foreign.agents.length > 0) {
+    resolved = resolveSources({ pkgRoot, projectRoot, stack, repoInfo: combinedRepoInfo })
+    if (hasErrors(resolved)) stopOnSources(resolved.issues)
+  }
+
+  // ── Drop the targets left out ────────────────────────────────
+  // Only what their compile writes, and their part of the files they share;
+  // the targets that stay are recompiled in place by the adapters below, which
+  // write before they sweep. This used to clear every previously installed
+  // path, then every path of a dropped target, folders whole: re-running
+  // `init` over a healthy install emptied the tree before writing a byte, and
+  // dropping Cursor with `--ides` deleted the rules a person kept beside ours.
+  //
+  // Which co-owned configs this install created, less the ones the drop
+  // deletes, as `sync` keeps the record (drop-targets.ts).
+  const createdConfigs = new Set(existing?.createdConfigs ?? [])
+  const removedByDrop = await applyDrop(projectRoot, drop, createdConfigs)
 
   // ── Run adapters for each selected IDE ──────────────────────────
   // Files already in the directories the chosen targets generate. A target is
@@ -795,7 +759,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     .filter(([, existed]) => !existed)
     .map(([rel]) => rel)
     .filter((rel) => existsSync(resolve(projectRoot, rel)))
-  manifest.createdConfigs = [...new Set([...(existing?.createdConfigs ?? []), ...createdNow])]
+  manifest.createdConfigs = [...new Set([...createdConfigs, ...createdNow])]
   // `installedAt` likewise: re-running `init` is a reconfigure, not a first
   // install, and resetting it threw away when the project actually adopted the tool.
   if (existing?.installedAt) manifest.installedAt = existing.installedAt
@@ -884,6 +848,25 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     console.log(`\n  ${c.yellow('!')} Removed ${removed.length} file(s) no longer produced by any source:\n`)
     for (const rel of removed.slice(0, 10)) console.log(`     ${c.dim(rel)}`)
     if (removed.length > 10) console.log(`     ${c.dim(`… and ${removed.length - 10} more`)}`)
+  }
+
+  // What dropping a target took, and every file of someone else's it left in
+  // the target's folders, by name: no assistant this compiles for reads them
+  // now, and a person has to decide what becomes of them.
+  if (removedByDrop.length > 0) {
+    const names = drop.ides.map((id) => IDE_LABELS[id]).join(', ')
+    console.log(`\n  ${c.green('✓')} Removed ${removedByDrop.length} file(s) OpenCastle generated for ${names}:\n`)
+    for (const rel of removedByDrop.slice(0, 10)) console.log(`     ${c.dim(rel)}`)
+    if (removedByDrop.length > 10) console.log(`     ${c.dim(`… and ${removedByDrop.length - 10} more`)}`)
+  }
+  const keptByDrop = drop.keep.filter((rel) => existsSync(resolve(projectRoot, rel)))
+  if (keptByDrop.length > 0) {
+    const one = keptByDrop.length === 1
+    console.log(
+      `\n  ${c.yellow('!')} Kept ${keptByDrop.length} ${one ? 'file' : 'files'} in the ${drop.ides.map((id) => IDE_LABELS[id]).join(', ')} folders that OpenCastle did not write:\n`,
+    )
+    for (const rel of keptByDrop) console.log(`     ${c.bold(rel)}`)
+    console.log(`\n     ${c.dim(`No assistant this compiles for reads ${one ? 'it' : 'them'}. Move what the team needs into .opencastle/, and delete the rest.`)}`)
   }
 
   // Files of the user's in a directory a target now owns. Left in place, so the
@@ -1117,6 +1100,21 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // that is a real gap in the install.
   const couldNotRead = unreadable.filter((e) => e.split('\u0000')[1] === 'unreadable')
   if (couldNotRead.length > 0 || failedTargets.length > 0) process.exit(1)
+}
+
+/** Name what is wrong with the team's sources, and stop before anything is written. */
+function stopOnSources(issues: readonly TeamIssue[]): never {
+  const errors = issues.filter((i) => i.level === 'error')
+  console.error(`\n  ${c.red('✗')} The team's sources have ${errors.length} problem(s); nothing was written.\n`)
+  for (const line of formatIssues(errors)) console.error(`    ${line}`)
+  console.error('')
+  closePrompts()
+  process.exit(1)
+}
+
+function printIdesNote(note: TeamIssue): void {
+  console.log('')
+  for (const line of formatIssues([note])) console.log(`  ${c.yellow(line)}`)
 }
 
 /** Whether git tracks `rel` here. False outside a repository or without git. */

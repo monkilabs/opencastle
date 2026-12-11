@@ -227,11 +227,15 @@ cycle is an error.
 - **Targets** ([`targets.ts`](src/cli/targets.ts)). `init` takes the
   assistants from the first of: `--ides`, the ones the manifest records (with
   any whose config has appeared since), the `ides` of the highest baseline
-  that names any, detection. `--ides` replaces the recorded set, and a target
-  it leaves out loses its generated files as `remove` would take them, so the
-  same command gives the same tree everywhere. `ides` in a project's own
-  `config.json` is a warning, not an input: the manifest is the project's
-  answer, and `sync` compiles for it without changing it.
+  that names any, detection. `--ides` replaces the recorded set, so the same
+  command gives the same tree everywhere. A target it leaves out loses what
+  its compile writes, found by compiling it into a scratch directory, and its
+  part of the shared files: a root file's block, its MCP servers, its lessons
+  rule and memory hook ([`drop-targets.ts`](src/cli/drop-targets.ts)). Every
+  other file in its folders stays, is named in the plan and after the run,
+  and the skills and agents among them become the team's. `ides` in a
+  project's own `config.json` is a warning, not an input: the manifest is the
+  project's answer, and `sync` compiles for it without changing it.
 - **Team MCP servers** are written in each target's variable syntax
   ([`mcp.ts`](src/cli/mcp.ts)): `${NAME}` for Claude Code, `${env:NAME}` for
   Cursor and Windsurf, `{env:NAME}` for OpenCode. VS Code forwards a plain
