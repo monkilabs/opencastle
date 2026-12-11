@@ -295,11 +295,15 @@ describe.skipIf(!built)('a baseline package', () => {
     const config = join(dir, 'base', 'dev.opencastle', 'config.json')
     const scaffolded = readFileSync(config, 'utf8')
     expect(scaffolded).toContain('// "ides": ["claude-code", "vscode"],')
-    // An older release stops on "ides", so the comment says which one to
-    // require, and doing as it says passes the check.
+    // An older release stops on "ides" before it reads any range here, so the
+    // comment names the peer dependency that warns it, and doing as it says
+    // passes the check.
     const version = (JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { version: string }).version
-    expect(scaffolded).toContain(`"opencastle": ">=${version}"`)
-    writeFileSync(config, scaffolded.replace('// "ides"', `"opencastle": ">=${version}",\n  "ides"`))
+    expect(scaffolded).toContain(`{ "opencastle": ">=${version}" }`)
+    const pkgFile = join(dir, 'base', 'package.json')
+    const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as Record<string, unknown>
+    writeFileSync(pkgFile, JSON.stringify({ ...pkg, peerDependencies: { opencastle: `>=${version}` } }, null, 2))
+    writeFileSync(config, scaffolded.replace('// "ides"', '"ides"'))
     expect(JSON.parse(run(dir, ['baseline', 'check', 'base', '--json']).out).errors).toEqual([])
 
     writeFileSync(config, scaffolded.replace('// "ides": ["claude-code", "vscode"]', '"ides": ["claude-code", "copilot"]'))
