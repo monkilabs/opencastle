@@ -8,7 +8,7 @@
  * order is the flag, the manifest, a baseline's `ides`, then detection.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -227,8 +227,10 @@ describe.skipIf(!built)('init --ides', () => {
       // In the plan, and again after the run.
       expect(out.split(rel).length - 1, rel).toBeGreaterThanOrEqual(2)
     }
-    expect(out).toContain('the team gets it as .opencastle/skills/my-own/')
-    expect(out).toContain('the team gets it as .opencastle/agents/mine.agent.md')
+    expect(out).toContain('.agents/skills/my-own/SKILL.md (not written by OpenCastle; copied to .opencastle/skills/my-own/')
+    expect(out).toContain('.codex/agents/mine.md (not written by OpenCastle; copied to .opencastle/agents/mine.agent.md')
+    expect(out).toContain('.cursor/rules/mine.mdc (not written by OpenCastle)')
+    expect(out).not.toContain('No assistant this compiles for reads')
     expect(readFileSync(join(project, '.opencastle/skills/my-own/SKILL.md'), 'utf8')).toBe(mine['.agents/skills/my-own/SKILL.md'])
     expect(readFileSync(join(project, '.opencastle/agents/mine.agent.md'), 'utf8')).toBe(mine['.codex/agents/mine.md'])
     expect(existsSync(join(project, '.claude/skills/my-own/SKILL.md'))).toBe(true)
@@ -269,6 +271,94 @@ describe.skipIf(!built)('init --ides', () => {
     expect(out).toMatch(/Will keep 1 file there[^\n]*\n\s*• \.codex\/agents\/mine\.md/)
     expect(files(project)).toEqual(before)
     expect(ides(project)).toEqual(['claude-code', 'codex'])
+  })
+
+  it('keeps a generated file edited by hand, and says it differs', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,cursor')
+    const rule = files(project).find((p) => p.startsWith('.cursor/rules/') && !p.includes('opencastle-lessons'))
+    if (!rule) throw new Error('no generated Cursor rule')
+    const edited = `${readFileSync(join(project, rule), 'utf8')}\nOur own addition.\n`
+    writeFileSync(join(project, rule), edited)
+    const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+    expect(readFileSync(join(project, rule), 'utf8')).toBe(edited)
+    expect(out).toContain(`${rule} (differs from what OpenCastle generated)`)
+    expect(files(project).filter((p) => p.startsWith('.cursor/'))).toEqual([rule])
+  })
+
+  it('drops Codex and OpenCode with the skills folders an earlier release wrote, listing what is in them first', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,codex,opencode')
+    // Where releases before `.agents/skills/` compiled skills; no assistant reads them.
+    const old = { '.codex/skills/git-workflow/SKILL.md': '# old\n', '.opencode/skills/git-workflow/SKILL.md': '# old\n' }
+    write(project, old)
+    const dry = ok(project, 'init', '--yes', '--dry-run', '--ides', 'claude-code')
+    for (const rel of Object.keys(old)) expect(dry).toContain(`- ${rel}`)
+
+    const out = ok(project, 'init', '--yes', '--ides', 'claude-code')
+    expect(out).toMatch(/\.codex\/skills\/: 1 file, written by an earlier release/)
+    expect(ides(project)).toEqual(['claude-code'])
+    expect(existsSync(join(project, '.codex'))).toBe(false)
+    expect(existsSync(join(project, '.opencode'))).toBe(false)
+    ok(project, 'sync', '--check')
+    const other = fresh()
+    ok(other, 'init', '--yes', '--ides', 'claude-code')
+    expectSameTree(project, other)
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'stops before it removes anything when a file cannot go, and the same command then finishes the drop',
+    () => {
+      ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+      const before = files(project)
+      const manifest = readFileSync(join(project, '.opencastle/manifest.json'), 'utf8')
+      chmodSync(join(project, '.codex/agents'), 0o555)
+      let r: ReturnType<typeof run>
+      try {
+        r = run(project, 'init', '--yes', '--ides', 'claude-code')
+      } finally {
+        chmodSync(join(project, '.codex/agents'), 0o755)
+      }
+      expect(r.code).toBe(1)
+      expect(r.err).toContain('.codex/agents/')
+      expect(r.err).toContain('nothing was written')
+      expect(files(project)).toEqual(before)
+      expect(readFileSync(join(project, '.opencastle/manifest.json'), 'utf8')).toBe(manifest)
+
+      ok(project, 'init', '--yes', '--ides', 'claude-code')
+      const other = fresh()
+      ok(other, 'init', '--yes', '--ides', 'claude-code')
+      expectSameTree(project, other)
+    },
+  )
+
+  it('finishes a drop that stopped partway when the same command runs again', () => {
+    write(project, { 'AGENTS.md': '# Ours\n' })
+    ok(project, 'init', '--yes', '--ides', 'claude-code,codex')
+    // What a run that stopped partway leaves: some generated files gone, the
+    // MCP config this install created gone, the manifest still listing Codex.
+    for (const rel of files(project).filter((p) => p.startsWith('.codex/agents/')).slice(0, 3)) rmSync(join(project, rel))
+    rmSync(join(project, '.codex/config.toml'))
+    expect(ides(project)).toEqual(['claude-code', 'codex'])
+
+    ok(project, 'init', '--yes', '--ides', 'claude-code')
+    const other = fresh()
+    write(other, { 'AGENTS.md': '# Ours\n' })
+    ok(other, 'init', '--yes', '--ides', 'claude-code')
+    // The manifest no longer records `.codex/config.toml` as created, though
+    // this run found it already gone.
+    expectSameTree(project, other)
+  })
+
+  it('asks once before --customize --ides drops a target, and changes nothing on no', () => {
+    ok(project, 'init', '--yes', '--ides', 'claude-code,cursor')
+    const before = files(project)
+    // Yes to re-initialize, nothing picked on any screen, then no.
+    const r = answer(project, `y\n${'n\n'.repeat(20)}`, 'init', '--customize', '--ides', 'claude-code')
+    expect(r.code, r.out).toBe(0)
+    const plan = r.out.slice(0, r.out.indexOf('Set this up?'))
+    expect(plan).toContain('Will remove what OpenCastle generated for Cursor')
+    expect(r.out).toContain('Aborted')
+    expect(files(project)).toEqual(before)
+    expect(ides(project)).toEqual(['claude-code', 'cursor'])
   })
 
   it('says in init and in sync, even when nothing changed, that a repository\'s own "ides" is not read', () => {

@@ -114,16 +114,25 @@ export function foreignAgents(projectRoot: string, folders: readonly string[], p
   const lock = readLock(projectRoot)
   const known = new Set([...Object.keys(lock?.content ?? {}), ...Object.keys(lock?.excluded ?? {})])
   const taken = new Set([...produced].filter((k) => k.startsWith('agents/')).map((k) => k.slice('agents/'.length)))
+  // The same file in two targets' folders is one agent, kept once. One the
+  // team already has word for word is kept already: `init` copies from a
+  // dropped target's folder and leaves the original, and a run that stopped
+  // before the manifest was written would read it again as `<name>-2`.
+  const adopted = new Map<string, string>()
   try {
     for (const f of readdirSync(join(projectRoot, '.opencastle', 'agents'))) {
-      if (f.endsWith('.agent.md')) taken.add(f.slice(0, -'.agent.md'.length))
+      if (!f.endsWith('.agent.md')) continue
+      taken.add(f.slice(0, -'.agent.md'.length))
+      try {
+        adopted.set(readFileSync(join(projectRoot, '.opencastle', 'agents', f), 'utf8'), f.slice(0, -'.agent.md'.length))
+      } catch {
+        // Unreadable: its name is still taken.
+      }
     }
   } catch {
     // No team agents yet.
   }
   const out: ForeignAgent[] = []
-  // The same file in two targets' folders is one agent, kept once.
-  const adopted = new Map<string, string>()
   for (const folder of folders) {
     let entries: import('node:fs').Dirent[]
     try {

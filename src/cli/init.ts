@@ -27,7 +27,7 @@ import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, fo
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 import { parseIdesFlag, readTeamTargets, isIdeId } from './targets.js'
-import { planDrop, applyDrop, describeDrop, noDrop } from './drop-targets.js'
+import { planDrop, applyDrop, checkDrop, describeDrop, dropsAnything, keptFiles, noDrop } from './drop-targets.js'
 import type { TeamIssue } from './team-config.js'
 
 const INIT_HELP = `
@@ -378,10 +378,17 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     if (idesNote) printIdesNote(idesNote)
     console.log()
     for (const line of describeDrop(drop, dropWhy, adoptedAs(), dryRun)) console.log(line)
-    // `--ides` already said which targets stay. Asking, with "no" the default,
-    // left a dropped target's files in a tree that a fresh clone running the
-    // same command would not have. Nothing of the user's goes either way.
-    if (dropped.length > 0 && !flagIdes && !dryRun) {
+    if (dropped.length > 0 && !dryRun && flagIdes) {
+      // `--ides` said which targets stay, so this asks about the plan, as the
+      // default flow does: "no" leaves everything as it is. Asking only about
+      // the removal, with "no" the default, left a dropped target's files in a
+      // tree that a fresh clone running the same command would not have.
+      if (!assumeYes && !(await confirm('Set this up?', true, dropsAnything(drop) ? 'refuse' : 'default'))) {
+        console.log('\n  Aborted.\n')
+        closePrompts()
+        return
+      }
+    } else if (dropped.length > 0 && !dryRun) {
       const labels = dropped.map((id) => IDE_LABELS[id]).join(', ')
       if (!(await confirm(`Remove ${labels} files from previous installation?`, false))) {
         drop = noDrop()
@@ -418,7 +425,8 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
 
     console.log('')
     if (!assumeYes && !dryRun) {
-      const ok = await confirm('Set this up?', true)
+      // Silence is consent to a setup, not to a removal (prompt.ts).
+      const ok = await confirm('Set this up?', true, dropsAnything(drop) ? 'refuse' : 'default')
       if (!ok) {
         console.log(`\n  Aborted. Run ${c.cyan('npx opencastle init --customize')} to choose manually.\n`)
         closePrompts()
@@ -457,6 +465,17 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     return
   }
 
+  // Before the first write: a drop that cannot finish does not start. One that
+  // stopped halfway left the manifest listing targets half removed.
+  const blocked = checkDrop(projectRoot, drop)
+  if (blocked.length > 0) {
+    console.error(`\n  ${c.red('✗')} Cannot remove the ${drop.ides.map((id) => IDE_LABELS[id]).join(', ')} files; nothing was written:\n`)
+    for (const line of blocked) console.error(`    ${line}`)
+    console.error(`\n    ${c.dim('Fix that, then run the same command again.')}\n`)
+    closePrompts()
+    process.exit(1)
+  }
+
   if (foreign.skills.length > 0) {
     adoptForeignSkills(projectRoot, foreign.skills)
     const n = foreign.skills.length
@@ -485,7 +504,17 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // Which co-owned configs this install created, less the ones the drop
   // deletes, as `sync` keeps the record (drop-targets.ts).
   const createdConfigs = new Set(existing?.createdConfigs ?? [])
-  const removedByDrop = await applyDrop(projectRoot, drop, createdConfigs)
+  let removedByDrop: string[]
+  try {
+    removedByDrop = await applyDrop(projectRoot, drop, createdConfigs)
+  } catch (err) {
+    // The manifest is written last, so it still lists the dropped targets and
+    // the same command picks up where this stopped.
+    console.error(`\n  ${c.red('✗')} Removing the ${drop.ides.map((id) => IDE_LABELS[id]).join(', ')} files stopped: ${(err as Error).message}`)
+    console.error(`    ${c.dim('Fix that, then run the same command again; it removes what is left.')}\n`)
+    closePrompts()
+    process.exit(1)
+  }
 
   // ── Run adapters for each selected IDE ──────────────────────────
   // Files already in the directories the chosen targets generate. A target is
@@ -850,23 +879,24 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     if (removed.length > 10) console.log(`     ${c.dim(`… and ${removed.length - 10} more`)}`)
   }
 
-  // What dropping a target took, and every file of someone else's it left in
-  // the target's folders, by name: no assistant this compiles for reads them
-  // now, and a person has to decide what becomes of them.
+  // What dropping a target took, and every file it left in the target's
+  // folders, each with why it stayed: OpenCastle no longer compiles into them,
+  // and what becomes of the files is a person's call.
   if (removedByDrop.length > 0) {
     const names = drop.ides.map((id) => IDE_LABELS[id]).join(', ')
     console.log(`\n  ${c.green('✓')} Removed ${removedByDrop.length} file(s) OpenCastle generated for ${names}:\n`)
     for (const rel of removedByDrop.slice(0, 10)) console.log(`     ${c.dim(rel)}`)
     if (removedByDrop.length > 10) console.log(`     ${c.dim(`… and ${removedByDrop.length - 10} more`)}`)
   }
-  const keptByDrop = drop.keep.filter((rel) => existsSync(resolve(projectRoot, rel)))
+  const keptByDrop = keptFiles(drop, adoptedAs()).filter(({ path }) => existsSync(resolve(projectRoot, path)))
   if (keptByDrop.length > 0) {
     const one = keptByDrop.length === 1
     console.log(
-      `\n  ${c.yellow('!')} Kept ${keptByDrop.length} ${one ? 'file' : 'files'} in the ${drop.ides.map((id) => IDE_LABELS[id]).join(', ')} folders that OpenCastle did not write:\n`,
+      `\n  ${c.yellow('!')} Kept ${keptByDrop.length} ${one ? 'file' : 'files'} in the ${drop.ides.map((id) => IDE_LABELS[id]).join(', ')} folders, which OpenCastle no longer compiles into:\n`,
     )
-    for (const rel of keptByDrop) console.log(`     ${c.bold(rel)}`)
-    console.log(`\n     ${c.dim(`No assistant this compiles for reads ${one ? 'it' : 'them'}. Move what the team needs into .opencastle/, and delete the rest.`)}`)
+    for (const { path, why } of keptByDrop) console.log(`     ${c.bold(path)} ${c.dim(`(${why})`)}`)
+    const copied = keptByDrop.some(({ why }) => why.includes('copied to'))
+    console.log(`\n     ${c.dim(`OpenCastle leaves ${one ? 'it' : 'them'} as ${one ? 'it is' : 'they are'}.${copied ? ' The team compiles the copies in .opencastle/, so the originals can go.' : ''}`)}`)
   }
 
   // Files of the user's in a directory a target now owns. Left in place, so the
