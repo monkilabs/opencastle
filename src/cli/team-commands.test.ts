@@ -290,6 +290,20 @@ describe.skipIf(!built)('a baseline package', () => {
     expect(report.contributes).toMatchObject({ skills: 1, instructions: 1 })
   })
 
+  it('names the assistants with the line it scaffolds, and fails an id no adapter has', () => {
+    run(dir, ['baseline', 'init', 'base', '--name', '@acme/base'])
+    const config = join(dir, 'base', 'dev.opencastle', 'config.json')
+    const scaffolded = readFileSync(config, 'utf8')
+    expect(scaffolded).toContain('// "ides": ["claude-code", "vscode"],')
+    writeFileSync(config, scaffolded.replace('// "ides"', '"ides"'))
+    expect(JSON.parse(run(dir, ['baseline', 'check', 'base', '--json']).out).errors).toEqual([])
+
+    writeFileSync(config, scaffolded.replace('// "ides": ["claude-code", "vscode"]', '"ides": ["claude-code", "copilot"]'))
+    const check = run(dir, ['baseline', 'check', 'base'])
+    expect(check.code).toBe(1)
+    expect(check.out).toContain('ides.1: "copilot" is not an assistant id')
+  })
+
   it('warns when the baseline is over its own context budget before a repository adds anything', () => {
     run(dir, ['baseline', 'init', 'base', '--name', '@acme/base'])
     const config = join(dir, 'base', 'dev.opencastle', 'config.json')

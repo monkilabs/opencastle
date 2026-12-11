@@ -621,7 +621,7 @@ describe('declared flags are flags the parser reads', () => {
   // test report a working flag as unread — a false alarm about the very thing it
   // was written to catch.
   const MODULES: Record<string, string[]> = {
-    init: ['init.ts'],
+    init: ['init.ts', 'targets.ts'],
     sync: ['sync.ts', 'update.ts', 'sync-check.ts'],
     add: ['add.ts'],
     doctor: ['doctor.ts'],

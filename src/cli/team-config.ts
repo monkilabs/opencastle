@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 import { nearest } from './nearest.js'
+import { VALID_IDES } from './adapters/index.js'
 
 /**
  * The team's own source: `.opencastle/config.json`, and the same file at the
@@ -11,7 +12,7 @@ import { nearest } from './nearest.js'
  * one standard across its repositories at all. A layer is a directory laid out
  * like `.opencastle/`:
  *
- *   config.json            this file: extends, exclude, mcpServers, policy
+ *   config.json            this file: extends, exclude, mcpServers, policy, ides
  *   instructions/*.md      always loaded, by every assistant
  *   agents/*.agent.md      personas
  *   skills/<name>/SKILL.md on-demand knowledge, found by its description
@@ -81,10 +82,22 @@ const Policy = v.strictObject({
   contextBudget: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
 })
 
+/**
+ * An assistant id, as `init --ides` takes it. The message names the ids,
+ * where valibot's default prints them as a type union.
+ */
+const IdeId = v.picklist(VALID_IDES, (issue) => {
+  const hint = typeof issue.input === 'string' ? nearest(issue.input, VALID_IDES, { ignoreCase: true }) : null
+  return `${JSON.stringify(issue.input)} is not an assistant id${hint ? ` (did you mean "${hint}"?)` : ''}; the ids are ${VALID_IDES.join(', ')}`
+})
+
 export const TeamConfigSchema = v.strictObject({
   $schema: v.optional(v.string()),
   opencastle: v.optional(v.pipe(v.string(), v.minLength(1))),
   extends: v.optional(v.array(v.pipe(v.string(), v.minLength(1)))),
+  // Read from a baseline only: the assistants a repository extending it
+  // compiles for when it has not chosen its own (targets.ts).
+  ides: v.optional(v.pipe(v.array(IdeId), v.minLength(1, 'names no assistant; list at least one id, or leave "ides" out'))),
   exclude: v.optional(v.array(ExcludeRef)),
   mcpServers: v.optional(
     v.record(v.pipe(v.string(), v.regex(NAME, 'server names are letters, digits, ".", "_" and "-"')), McpServer),
@@ -98,7 +111,7 @@ export type TeamPolicy = NonNullable<TeamConfig['policy']>
 
 /** Every key the schema knows, for "did you mean" on a typo. */
 const KNOWN_KEYS = [
-  '$schema', 'opencastle', 'extends', 'exclude', 'mcpServers', 'policy',
+  '$schema', 'opencastle', 'extends', 'ides', 'exclude', 'mcpServers', 'policy',
   'type', 'command', 'args', 'url', 'env', 'headers', 'description',
   'mcp', 'allow', 'remoteHosts', 'requirePinned', 'require', 'contextBudget',
 ]

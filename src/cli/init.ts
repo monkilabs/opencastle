@@ -7,7 +7,7 @@ import { readManifest, writeManifest, createManifest, manifestMeaning } from './
 import { removeDirIfExists, copyDir, getOrchestratorRoot } from './copy.js'
 import { updateGitignore } from './gitignore.js'
 import { getCustomizationsTransform, isPreselected } from './stack-config.js'
-import { getMcpConfigRelPath, stripManagedMcpServers, retireLegacyMcpConfig } from './mcp.js'
+import { getMcpConfigRelPath, stripManagedMcpServers, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
 import { getPluginsBySubCategory } from '../orchestrator/plugins/index.js'
 import type { PluginConfig } from '../orchestrator/plugins/types.js'
 import { detectRepoInfo, mergeStackIntoRepoInfo, formatRepoInfo, buildDetectedToolsSet, detectCurrentIde, detectAssistantConfigs } from './detect.js'
@@ -26,6 +26,7 @@ import { buildLock, writeLock, priorTeam, priorIntegrations } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
+import { parseIdesFlag, targetsFromBaselines } from './targets.js'
 
 const INIT_HELP = `
   npx opencastle init [options]
@@ -33,7 +34,17 @@ const INIT_HELP = `
   Set up this project: detects your stack and any assistant config you already
   have, shows what it will do, and asks once.
 
+  Which assistants: the ones --ides names; else the ones .opencastle/manifest.json
+  records, with any whose config has appeared since; else the "ides" of a
+  baseline the project extends; else the ones whose config is in the project.
+
   Options:
+    --ides <id,…>               Compile for exactly these assistants, with no
+                                detection and no question about which. Replaces
+                                the set the manifest records, so teammates and CI
+                                get the same files; a target left out has its
+                                generated files removed. Ids: vscode, cursor,
+                                claude-code, opencode, windsurf, codex, antigravity
     --customize, --reconfigure  Choose IDEs and integrations manually
     --yes, -y                   Accept the detected setup without asking
     --dry-run                   Preview what would be changed without writing files
@@ -83,13 +94,23 @@ export function detectSelection(
    * config with nothing reporting any of it.
    */
   existing?: { ides?: string[]; techTools?: string[]; teamTools?: string[] },
+  /**
+   * The targets, when `--ides` or a baseline already named them: nothing is
+   * detected and nothing is added, or the same command would compile for
+   * whatever config one checkout happened to have.
+   */
+  targets?: readonly IdeChoice[],
 ): Selection {
-  const assistants = detectAssistantConfigs(projectRoot)
-  let ides = [...(existing?.ides ?? []), ...assistants.map((a) => a.ide)]
-
-  if (ides.length === 0) {
-    const current = detectCurrentIde()
-    ides = [current ?? 'vscode']
+  let ides: string[]
+  if (targets) {
+    ides = [...targets]
+  } else {
+    const assistants = detectAssistantConfigs(projectRoot)
+    ides = [...(existing?.ides ?? []), ...assistants.map((a) => a.ide)]
+    if (ides.length === 0) {
+      const current = detectCurrentIde()
+      ides = [current ?? 'vscode']
+    }
   }
 
   const detected = buildDetectedToolsSet(repoInfo)
@@ -120,6 +141,8 @@ async function promptSelection(
   repoInfo: Awaited<ReturnType<typeof detectRepoInfo>>,
   existingTools: Set<string>,
   currentIdes: Set<string> = new Set(),
+  /** Given with `--ides`, which answers the first question. */
+  targets?: readonly IdeChoice[],
 ): Promise<Selection> {
   const detectedIde = detectCurrentIde()
   // A multiselect, because this is the only screen that can add a second target
@@ -129,7 +152,7 @@ async function promptSelection(
   // picker, running it replaced the existing target instead of adding to it, the
   // old target's files were orphaned, and status went on suggesting the same
   // command — a loop that never converged.
-  const selectedIdes = await multiselect(
+  const selectedIdes = targets ? [...targets] : await multiselect(
     'Which assistants should this compile for?',
     (Object.keys(IDE_ADAPTERS) as IdeChoice[]).map((ide) => ({
       label: IDE_LABELS[ide],
@@ -182,6 +205,15 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     console.log(INIT_HELP)
     return
   }
+
+  // Before anything else, so a mistyped id writes nothing and asks nothing.
+  const idesFlag = parseIdesFlag(args)
+  if (idesFlag && 'error' in idesFlag) {
+    console.error(`\n  ${c.red('✗')} ${idesFlag.error}\n`)
+    closePrompts()
+    process.exit(1)
+  }
+  const flagIdes = idesFlag?.ides
 
   const projectRoot = process.cwd()
   const dryRun = args.includes('--dry-run') || args.includes('--dryRun')
@@ -236,6 +268,14 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     for (const t of existing.stack.teamTools ?? []) existingTools.add(t)
   }
 
+  // Which assistants, highest first: the flag, what the manifest records, a
+  // baseline's `ides`, detection (targets.ts). A baseline is asked only when
+  // the project has not chosen, so one adopted later changes no repository's
+  // targets behind its back.
+  const recordedIdes = existing?.stack?.ides ?? existing?.ides ?? (existing?.ide ? [existing.ide] : [])
+  const fromBaseline = !flagIdes && recordedIdes.length === 0 ? targetsFromBaselines(pkgRoot, projectRoot) : null
+  const namedBy = flagIdes ? 'from --ides' : fromBaseline ? `named by ${fromBaseline.by}` : null
+
   // Detection over interrogation: propose a complete setup and ask once. The
   // full category-by-category selection is still available via --customize.
   let selection: Selection
@@ -243,15 +283,24 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     const summary = formatRepoInfo(repoInfo)
     if (summary) console.log(`  ${c.green('Detected:')}\n` + summary + '\n')
     console.log(`  ${c.bold('── IDEs ──────────────────────────────────────')}`)
+    if (flagIdes) {
+      console.log(`  ${c.dim(`${flagIdes.map((id) => IDE_LABELS[id]).join(', ')} (from --ides)`)}\n`)
+    }
+    const picked = existing?.ides ?? (existing?.ide ? [existing.ide] : [])
     selection = await promptSelection(
       repoInfo,
       existingTools,
-      new Set(existing?.ides ?? (existing?.ide ? [existing.ide] : [])),
+      // A baseline's choice is where the picker starts, not the answer.
+      new Set(picked.length > 0 ? picked : fromBaseline?.ides ?? []),
+      flagIdes,
     )
   } else {
-    selection = detectSelection(projectRoot, repoInfo, existing?.stack ?? {
-      ides: existing?.ides ?? (existing?.ide ? [existing.ide] : []),
-    })
+    selection = detectSelection(
+      projectRoot,
+      repoInfo,
+      existing?.stack ?? { ides: recordedIdes },
+      flagIdes ?? fromBaseline?.ides,
+    )
 
     console.log('')
     if (assistants.length > 0) {
@@ -262,7 +311,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       console.log('')
     }
 
-    console.log(`  ${c.bold('Will compile for:')}`)
+    console.log(`  ${c.bold('Will compile for:')}${namedBy ? c.dim(` (${namedBy})`) : ''}`)
     for (const ide of selection.ides) {
       const known = assistants.some((a) => a.ide === ide)
       console.log(`    ${c.green('→')} ${IDE_LABELS[ide]}${known ? '' : c.dim(' (new)')}`)
@@ -375,6 +424,10 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     }
     console.log(`    ${c.green('+')} .opencastle/manifest.json`)
     console.log(`    ${c.green('+')} .gitignore (OpenCastle entries)`)
+    // The one removal `--ides` makes without asking, so the preview names it.
+    for (const id of flagIdes ? recordedIdes.filter((r) => !(ides as string[]).includes(r)) : []) {
+      console.log(`    ${c.red('-')} ${IDE_LABELS[id as IdeChoice] ?? id} files ${c.dim('(--ides no longer names it)')}`)
+    }
     console.log(`\n  ${c.dim('No files were written.')}\n`)
     closePrompts()
     return
@@ -390,9 +443,15 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       existing.stack?.ides ?? existing.ides ?? (existing.ide ? [existing.ide] : [])
     const dropped = previousIdes.filter((id) => !(ides as string[]).includes(id))
     let removeOldFiles = true
-    if (dropped.length > 0) {
-      const labels = dropped.map((id) => IDE_LABELS[id as IdeChoice] ?? id).join(', ')
+    const labels = dropped.map((id) => IDE_LABELS[id as IdeChoice] ?? id).join(', ')
+    // `--ides` already said which targets stay. Asking, with "no" the default,
+    // left a dropped target's files in a tree that a fresh clone running the
+    // same command would not have.
+    if (dropped.length > 0 && !flagIdes) {
       removeOldFiles = await confirm(`Remove ${labels} files from previous installation?`, false)
+    }
+    if (dropped.length > 0 && flagIdes) {
+      console.log(`  ${c.dim('→')} Removing the ${labels} files: --ides no longer names ${dropped.length === 1 ? 'it' : 'them'}`)
     }
     if (removeOldFiles && dropped.length > 0) {
       // Only the targets being dropped. This used to clear *every* previously
@@ -440,10 +499,18 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       // our servers, leave anything of theirs. It used to be left untouched
       // *and* dropped from the manifest, so no later command would ever clean
       // it — the one path by which uninstalling could not reach its own output.
+      //
+      // As `remove` does it: the team's servers come out with the integrations',
+      // and a config this install created goes once nothing of the user's is
+      // left in it. Without that, dropping Codex with `--ides` left an empty
+      // `.codex/config.toml` that a fresh run of the same command never writes.
+      const created = new Set(existing.createdConfigs ?? [])
       for (const id of dropped) {
         if ((ides as string[]).includes(id)) continue
-        await stripManagedMcpServers(projectRoot, id as IdeChoice, false, [], [], priorIntegrations(projectRoot))
-        await retireLegacyMcpConfig(projectRoot, id as IdeChoice, false, [], [], priorIntegrations(projectRoot))
+        const target = id as IdeChoice
+        const legacy = LEGACY_MCP_CONFIGS[target]
+        await stripManagedMcpServers(projectRoot, target, created.has(getMcpConfigRelPath(target)), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
+        await retireLegacyMcpConfig(projectRoot, target, legacy !== undefined && created.has(legacy), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
       }
 
       // Co-owned files are not ours to delete — take back only the block, and

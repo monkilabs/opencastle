@@ -702,6 +702,17 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
     const root = join(projectRoot, '.opencastle')
     const { config, issues: configIssues } = readLayerConfig(root, TEAM_CONFIG_REL)
     issues.push(...configIssues)
+    // A repository's assistants are the ones its manifest records, chosen by
+    // `init`. Read here as well, it would be a second answer that loses to the
+    // manifest on every run after the first.
+    if (config.ides) {
+      issues.push({
+        level: 'warning',
+        where: TEAM_CONFIG_REL,
+        message: '"ides" is read only from a baseline; this repository compiles for the assistants .opencastle/manifest.json records',
+        fix: `remove it, and run npx opencastle init --ides ${config.ides.join(',')} to compile for these`,
+      })
+    }
     const ctx: ExtendsContext = { projectRoot, layers, seen: new Set(), issues }
     for (const spec of config.extends ?? []) loadExtends(spec, root, TEAM_CONFIG_REL, [], ctx)
     project = { id: 'project', kind: 'project', root, config, configFile: TEAM_CONFIG_REL }

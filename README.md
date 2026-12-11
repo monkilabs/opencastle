@@ -149,6 +149,11 @@ Layers, every config field, policy, the lock and a rollout recipe:
 | **Codex CLI** | `AGENTS.md`, `.codex/` | `.agents/skills/` | `.codex/config.toml` (trusted projects only) |
 | **Antigravity** | `GEMINI.md` (points to `AGENTS.md` when Codex or OpenCode is also selected), `.agents/` | `.agents/skills/` | `.agents/mcp_config.json` |
 
+`init` compiles for the assistants whose config it finds. To name them
+instead, by id: `npx opencastle init --ides claude-code,vscode,codex`. The ids
+are `claude-code`, `vscode`, `cursor`, `windsurf`, `opencode`, `codex` and
+`antigravity`; a baseline can name them for every repository that extends it.
+
 Most teams use one of these; each gets its native format, so switching
 providers keeps the setup and the memory. In Claude Code and Copilot Chat
 the prompts are slash commands under `/oc:`, beside your own; the others get

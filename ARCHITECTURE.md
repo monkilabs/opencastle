@@ -224,6 +224,14 @@ cycle is an error.
   nothing and `sync --check` fails. A server a *higher* layer's policy refuses
   is left out instead, as is an integration server the policy refuses: that is
   how a repository opts out of a baseline's server. The lock records why.
+- **Targets** ([`targets.ts`](src/cli/targets.ts)). `init` takes the
+  assistants from the first of: `--ides`, the ones the manifest records (with
+  any whose config has appeared since), the `ides` of the highest baseline
+  that names any, detection. `--ides` replaces the recorded set, and a target
+  it leaves out loses its generated files as `remove` would take them, so the
+  same command gives the same tree everywhere. `ides` in a project's own
+  `config.json` is a warning, not an input: the manifest is the project's
+  answer, and `sync` compiles for it without changing it.
 - **Team MCP servers** are written in each target's variable syntax
   ([`mcp.ts`](src/cli/mcp.ts)): `${NAME}` for Claude Code, `${env:NAME}` for
   Cursor and Windsurf, `{env:NAME}` for OpenCode. VS Code forwards a plain
@@ -719,7 +727,7 @@ by hand, and the record never came out consistent enough to rely on.
 | Command | Purpose |
 |---------|---------|
 | *(none)* | Project status: targets, drift, and the next command to run |
-| `init` | Set up the project from detected stack and existing assistant config |
+| `init` | Set up the project from detected stack and existing assistant config, or for the assistants `--ides` names |
 | `sync` | Recompile every configured target from source |
 | `add <pack>` | Adopt an integration and recompile |
 | `doctor` | Diagnose configuration problems, and warn when an assistant the project is not compiled for keeps memories about it the team does not have (`checkMemoryReach` in `memory-hooks.ts`) |

@@ -535,7 +535,7 @@ $ npx opencastle baseline check opencastle-baseline
             <table class="comparison-table">
               <thead><tr><th>Path</th><th>What it is</th></tr></thead>
               <tbody>
-                <tr><td><code>config.json</code></td><td><code>extends</code>, <code>exclude</code>, <code>mcpServers</code>, <code>policy</code> and <code>opencastle</code> — see the <a class="docs-link" href="#config">config reference</a></td></tr>
+                <tr><td><code>config.json</code></td><td><code>extends</code>, <code>exclude</code>, <code>mcpServers</code>, <code>policy</code>, <code>opencastle</code> and, in a baseline, <code>ides</code> — see the <a class="docs-link" href="#config">config reference</a></td></tr>
                 <tr><td><code>instructions/*.md</code></td><td>Rules every assistant reads before every task</td></tr>
                 <tr><td><code>{'skills/<name>/SKILL.md'}</code></td><td>Knowledge an assistant loads when a task matches the skill's <code>description</code></td></tr>
                 <tr><td><code>agents/*.agent.md</code></td><td>Personas to delegate to</td></tr>
@@ -652,6 +652,10 @@ $ npx opencastle baseline check opencastle-baseline
                 <tr>
                   <td><code>extends</code></td><td>string[]</td>
                   <td>Baselines to build on; the first entry is the lowest layer. Either a package name — installed as a devDependency and found in <code>node_modules</code> from this file's directory upwards, the way Node finds a package — or a path starting with <code>./</code> or <code>../</code>, relative to this file. A version here (<code>pkg@1.2.3</code>) is refused: it belongs in <code>package.json</code>, where your lockfile pins it. Absolute paths are refused too. A baseline's own <code>extends</code> load beneath it; one reached twice loads once; a cycle is an error.</td>
+                </tr>
+                <tr>
+                  <td><code>ides</code></td><td>string[]</td>
+                  <td>In a baseline: the assistants a repository extending it compiles for, by id: <code>vscode</code>, <code>cursor</code>, <code>claude-code</code>, <code>opencode</code>, <code>windsurf</code>, <code>codex</code>, <code>antigravity</code>. <code>init</code> reads it only when the repository has none recorded yet: <code>init --ides</code> comes first, then the assistants <code>.opencastle/manifest.json</code> records, then the highest baseline that names any, then detection. Once <code>init</code> has run, the manifest holds the answer, so a baseline that adds an assistant later changes no repository on its own; <code>init --ides</code> does. An unknown id is an error. In a repository's own <code>config.json</code> it is a warning and is not read: its manifest is its answer.</td>
                 </tr>
                 <tr>
                   <td><code>exclude</code></td><td>string[]</td>
@@ -1029,7 +1033,9 @@ $ npx opencastle baseline check opencastle-baseline
               <strong>Adopt it in each repository.</strong> <code>npm i -D @acme/opencastle-baseline opencastle</code>,
               add <code>{'"extends": ["@acme/opencastle-baseline"]'}</code> to <code>.opencastle/config.json</code>,
               run <code>npx opencastle sync</code>, and commit the generated files and the lock. Having
-              <code>opencastle</code> in devDependencies means everyone runs one version.
+              <code>opencastle</code> in devDependencies means everyone runs one version. In a repository not set up
+              yet, run <code>npx opencastle init --yes</code> instead of <code>sync</code>: it compiles for the
+              assistants the baseline's <code>ides</code> names, when it names any.
             </li>
             <li>
               <strong>Wire up CI.</strong> <code>npx opencastle ci --owners @acme/platform</code>, then commit the
