@@ -229,15 +229,19 @@ cycle is an error.
   any whose config has appeared since), the `ides` of the highest baseline
   that names any, detection. `--ides` replaces the recorded set, so the same
   command gives the same tree everywhere. A target it leaves out loses the
-  files its compile writes, unchanged byte for byte (found by compiling it
-  into a scratch directory), what an earlier release wrote where no assistant
-  reads, and its part of the shared files: a root file's block, its MCP
-  servers, its lessons rule and memory hook
-  ([`drop-targets.ts`](src/cli/drop-targets.ts)). Every other file in its
-  folders stays, a generated one edited by hand too, and is named in the plan
-  and after the run; the skills and agents among them become the team's. A
-  drop checks every path before it removes one, and the manifest is written
-  last, so a run that stops is finished by running it again. `ides` in a
+  files its compile writes, found by compiling it into a scratch directory
+  and still holding that text, line endings aside as `sync --check` compares;
+  from a skills folder an earlier release wrote where no assistant reads, the
+  skills OpenCastle still compiles; and its part of the shared files: a root
+  file's block, its MCP servers, its lessons rule and memory hook
+  ([`drop-targets.ts`](src/cli/drop-targets.ts)). A folder that is a link
+  loses the link, and nothing is read, removed or rewritten through one; a
+  path the manifest records that is absolute, holds `..` or leads through a
+  link is named and left alone. Every other file in its folders stays, a
+  generated one edited by hand too, and is named in the plan and after the
+  run; the skills and agents among them become the team's. A drop checks
+  every path before it removes one, and the manifest is written last, so a
+  run that stops is finished by running it again. `ides` in a
   project's own `config.json` is a warning, not an input: the manifest is the
   project's answer, and `sync` compiles for it without changing it.
 - **Team MCP servers** are written in each target's variable syntax
