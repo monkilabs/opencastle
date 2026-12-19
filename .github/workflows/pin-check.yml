@@ -1,0 +1,42 @@
+name: Action pins
+
+# Every action and reusable workflow these workflows call is pinned to a full
+# commit SHA, with the version it stands for in a comment: monkilabs/.github's
+# shared pin check, which scans .github.
+#
+# A tag can move: whoever controls an action's repository can point `v7` at
+# new code, and every workflow that names `@v7` runs it on its next run, with
+# that workflow's token. publish.yml pushes tags and holds the OIDC token npm
+# trusts to publish, so a moved tag would run new code next to both. A commit
+# SHA cannot move. The comment keeps the pin readable, and Dependabot
+# (dependabot.yml) moves the SHA and the comment together.
+#
+# Pull requests to main that change .github, the only place a `uses:` line can
+# be. Drafts skip, as in ci.yml. If branch protection ever requires this check,
+# move the paths filter into the job: GitHub leaves a required check of a
+# workflow it skipped pending.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pin-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pins:
+    name: Pins
+    if: github.event.pull_request.draft == false
+    uses: monkilabs/.github/.github/workflows/pin-check.yml@5353c0a793c74c736cc33ba0f1932b7da3f4d7c4 # monkilabs/.github#11
+    with:
+      # A third-party action names a full version (`# v7.0.1`).
+      # monkilabs/.github's own actions and workflows name the pull request
+      # that added the pinned commit (`# monkilabs/.github#11`) until that
+      # repository has release tags.
+      comment-pattern: 'v[0-9]+\.[0-9]+\.[0-9]+|monkilabs/\.github#[0-9]+'

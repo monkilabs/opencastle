@@ -48,8 +48,9 @@ updates:
           - minor
           - patch
 
-  # Actions are pinned by major tag (actions/checkout@v4); the whole set,
-  # majors included, arrives as one PR a month.
+  # Actions are pinned to a commit SHA with their version in a comment
+  # (pin-check.yml checks it), and Dependabot moves both together; the whole
+  # set, majors included, arrives as one PR a month.
   - package-ecosystem: github-actions
     directory: /
     schedule:
