@@ -1,0 +1,34 @@
+# Secret-scan config for opencastle (Infisical CLI, gitleaks rules).
+#
+# The shared workflow in monkilabs/.github, which .github/workflows/secret-scan.yml
+# calls, reads this file in every scan: a pull request's commits, a push to
+# main's commits, and the full history weekly and by hand.
+#
+# Everything allowlisted below was read and classified on 2026-12-19. The full
+# history had 13 findings, none a real credential: 11 made-up tokens and keys
+# that tests feed in, and two shortened example keys in a docs page that has
+# since been removed.
+# Keep each entry as narrow as the finding: a path pattern for test fixtures, a
+# line pattern for a value that is fake or public, a single commit for a real
+# leak that has been dealt with. Never allowlist by rule.
+title = "monkilabs/opencastle"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secrets"
+# Matched against the whole LINE, not the secret.
+regexTarget = "line"
+regexes = [
+  # website/src/pages/docs/use-cases.astro, before it was removed, showed how to
+  # put a Linear key in .env with a key cut short and ended by an ellipsis. A
+  # real Linear key is 40 characters after its prefix, so a shorter one followed
+  # by `...` is an example.
+  '''lin_api_[A-Za-z0-9_-]{1,16}\.\.\.''',
+]
+paths = [
+  # Test fixtures: made-up tokens and keys that the tests feed in
+  # (src/cli/layers.test.ts, src/cli/convoy/gates.test.ts).
+  '''\.test\.ts$''',
+]
