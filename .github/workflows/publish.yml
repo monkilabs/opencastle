@@ -18,6 +18,8 @@ jobs:
     # it never produces the commit on main that used to re-trigger it.
     permissions:
       contents: write
+      # npm's trusted publishing: the run's own OIDC token is the publish
+      # credential, so no npm token is stored, and npm records the provenance.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,26 +86,16 @@ jobs:
       # install, type-check, test run and build — reading as though the package
       # had never existed, while `opencastle` sat on the registry the whole time.
       #
-      # `npm whoami` asks the same credential the same registry, and answers in
-      # one second.
-      - name: Check npm credentials
+      # The credential is now the run's own OIDC token, which npm trades for a
+      # publish only at publish time; `npm whoami` cannot ask about it. What the
+      # run can check is that GitHub will hand it that token at all.
+      - name: Check that this run can publish
         if: steps.bump.outputs.type != 'none'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::NPM_TOKEN secret is not set. Add it in Settings → Secrets and variables → Actions."
+          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
+            echo "::error::This job cannot ask GitHub for an OIDC token, so npm would refuse the publish. It needs permissions: id-token: write."
             exit 1
           fi
-
-          if ! WHOAMI=$(npm whoami 2>&1); then
-            echo "::error::NPM_TOKEN is set, and the registry rejected it: ${WHOAMI}"
-            echo "::error::Publishing needs a token with read-write access to $(node -p "require('./package.json').name")."
-            echo "::error::Rotate it at npmjs.com → Access Tokens (Automation, or Granular read-write on this package) and update the NPM_TOKEN secret."
-            echo "::error::Trusted publishing is the alternative: configure this repo and workflow as a trusted publisher on npmjs.com, and no stored token expires."
-            exit 1
-          fi
-          echo "Authenticated to npm as ${WHOAMI}"
 
       # The released version is derived, not stored — unless a PR wrote it.
       #
@@ -125,8 +117,6 @@ jobs:
       - name: Determine next version
         if: steps.bump.outputs.type != 'none'
         id: version
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           PKG=$(node -p "require('./package.json').version")
           NAME=$(node -p "require('./package.json').name")
@@ -187,6 +177,13 @@ jobs:
         if: steps.bump.outputs.type != 'none'
         run: npm test
 
+      # After the tests, so they run on the same npm as CI, and before the tag,
+      # so a failure here tags nothing. npm 11.5.1 is the first to trade the
+      # run's OIDC token for a publish; Node 22 bundles npm 10.
+      - name: Use an npm that publishes with trusted publishing
+        if: steps.bump.outputs.type != 'none'
+        run: npm install --global npm@11.21.3
+
       # The tag goes on first, and the publish follows it.
       #
       # This used to commit the bump and `git push origin main --follow-tags`,
@@ -224,6 +221,10 @@ jobs:
         if: steps.bump.outputs.type != 'none' && steps.tag.outputs.superseded != 'true'
         id: publish
         run: |
+          # The step's shell is Actions' default, bash -e, which has no
+          # pipefail: `npm publish | tee` then exits with tee's 0, and a refused
+          # publish went green, keeping its tag and making a GitHub Release.
+          set -o pipefail
           TAG="${{ steps.version.outputs.new }}"
           PKG_NAME=$(node -p "require('./package.json').name")
           PKG_VERSION=$(node -p "require('./package.json').version")
@@ -246,21 +247,18 @@ jobs:
           fi
 
           echo "::error::npm rejected the publish of ${PKG_NAME}@${PKG_VERSION}."
-          if grep -q E404 "$LOG"; then
-            # The credential passed `npm whoami` and still could not publish, so
-            # the account is authenticated but not authorized for this package —
-            # a granular token scoped elsewhere, or an account that is not a
-            # maintainer. npm reports both as a 404 on the PUT.
-            echo "::error::A 404 on PUT for a package that exists means the token is not authorized to write to it, not that the package is missing."
-            echo "::error::Check that the NPM_TOKEN account maintains ${PKG_NAME}, and that a granular token lists it with read-write."
-          elif grep -q E409 "$LOG"; then
+          if grep -q E409 "$LOG"; then
             # npm can take minutes to list a version it has accepted, so the
             # version step can miss one published moments before.
             echo "::error::npm already holds ${PKG_VERSION}, or is still processing a publish of it. The next run bumps past the version npm lists as latest."
+          else
+            # npm checks a trusted publisher only at publish time, and a
+            # mismatch can read as a 404 on the PUT, as no credential at all, or
+            # as a refusal.
+            echo "::error::A 404 on PUT for a package that exists, or an authentication error, means npm does not trust this run to publish it, not that the package is missing."
+            echo "::error::On npmjs.com, ${PKG_NAME}'s Settings → Trusted publishing must name GitHub Actions, monkilabs, opencastle and publish.yml, and allow npm publish."
           fi
           exit 1
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub Release
         if: steps.bump.outputs.type != 'none' && steps.tag.outputs.superseded != 'true'
