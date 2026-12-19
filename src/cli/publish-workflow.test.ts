@@ -15,15 +15,21 @@ import { parse as yamlParse } from 'yaml'
  * package had never existed — while `opencastle` sat on the registry the whole
  * time. The credential is the one input the workflow cannot recover from on its
  * own, so it is the first thing it checks.
+ *
+ * That credential is the run's own OIDC token, which npm's trusted publishing
+ * trades for a publish: no npm token is stored. npm checks the trusted
+ * publisher only at publish time, so what the run can check first is that
+ * GitHub will hand it the token at all.
  */
 
 const repoRoot = join(import.meta.dirname, '..', '..')
 
-interface Step { name?: string; run?: string; uses?: string }
+interface Step { name?: string; run?: string; uses?: string; env?: Record<string, string> }
 
-const workflow = yamlParse(
-  readFileSync(join(repoRoot, '.github', 'workflows', 'publish.yml'), 'utf8'),
-) as { jobs: Record<string, { steps: Step[] }> }
+const workflowText = readFileSync(join(repoRoot, '.github', 'workflows', 'publish.yml'), 'utf8')
+const workflow = yamlParse(workflowText) as {
+  jobs: Record<string, { steps: Step[]; permissions?: Record<string, string> }>
+}
 
 const steps = workflow.jobs.publish.steps
 const indexOf = (predicate: (_s: Step) => boolean): number => steps.findIndex(predicate)
@@ -36,10 +42,10 @@ const EXPENSIVE = [
 ]
 
 describe('the publish workflow', () => {
-  const credentialCheck = indexOf(s => /whoami/.test(s.run ?? ''))
+  const credentialCheck = indexOf(s => /ACTIONS_ID_TOKEN_REQUEST_URL/.test(s.run ?? ''))
 
-  it('asks npm who it is before publishing', () => {
-    expect(credentialCheck, 'no step runs `npm whoami`').toBeGreaterThanOrEqual(0)
+  it('checks that GitHub will hand the run its OIDC token', () => {
+    expect(credentialCheck, 'no step checks ACTIONS_ID_TOKEN_REQUEST_URL').toBeGreaterThanOrEqual(0)
   })
 
   it('checks the credential before spending anything on the release', () => {
@@ -55,15 +61,28 @@ describe('the publish workflow', () => {
     expect(bump).toBeGreaterThan(credentialCheck)
   })
 
-  it('gives the token to every step that talks to the registry', () => {
-    // `npm whoami` reads the same ~/.npmrc as `npm publish`, and that file
-    // refers to NODE_AUTH_TOKEN by name — a check without the env var in scope
-    // reports a missing token on every run, including the healthy ones.
+  it('publishes with trusted publishing, never a stored token', () => {
+    // npm plans to end direct publishing with a granular access token in early
+    // 2027. A token left in a step's env would also be the credential npm falls
+    // back to when the trusted publisher does not match, hiding the mismatch.
+    expect(workflow.jobs.publish.permissions?.['id-token'], 'the job cannot ask GitHub for an OIDC token').toBe('write')
+    expect(workflowText).not.toMatch(/secrets\.NPM_TOKEN/)
     for (const step of steps) {
-      if (!/npm (whoami|publish|view)/.test(step.run ?? '')) continue
-      const env = (step as { env?: Record<string, string> }).env ?? {}
-      expect(env.NODE_AUTH_TOKEN, `"${step.name}" talks to the registry without NODE_AUTH_TOKEN`).toBeTruthy()
+      expect(step.env?.NODE_AUTH_TOKEN, `"${step.name}" passes npm a stored token`).toBeUndefined()
     }
+  })
+
+  it('publishes with an npm that trusted publishing works with, installed after the tests and before the tag', () => {
+    // npm 11.5.1 is the first to trade the OIDC token for a publish, and Node 22
+    // bundles npm 10. Installed before the tests, it would test with an npm CI
+    // does not; after the tag, a failed install would leave a tag on nothing.
+    const install = indexOf(s => /npm install --global npm@/.test(s.run ?? ''))
+    expect(install, 'no step installs the npm that publishes').toBeGreaterThanOrEqual(0)
+    const [major, minor, patch] = (/npm@(\d+)\.(\d+)\.(\d+)\b/.exec(steps[install].run ?? '') ?? []).slice(1).map(Number)
+    expect(major, 'pin an exact npm version').toBeDefined()
+    expect(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))), `npm ${major}.${minor}.${patch} predates trusted publishing`).toBe(true)
+    expect(install).toBeGreaterThan(indexOf(s => /npm test\b/.test(s.run ?? '')))
+    expect(install).toBeLessThan(indexOf(s => /git tag /.test(s.run ?? '')))
   })
 
   it('tags before it publishes, and takes the tag back off when the publish fails', () => {
