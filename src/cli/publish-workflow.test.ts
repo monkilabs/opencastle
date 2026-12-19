@@ -24,7 +24,7 @@ import { parse as yamlParse } from 'yaml'
 
 const repoRoot = join(import.meta.dirname, '..', '..')
 
-interface Step { name?: string; run?: string; uses?: string; env?: Record<string, string> }
+interface Step { name?: string; run?: string; uses?: string; if?: string; env?: Record<string, string> }
 
 const workflowText = readFileSync(join(repoRoot, '.github', 'workflows', 'publish.yml'), 'utf8')
 const workflow = yamlParse(workflowText) as {
@@ -66,10 +66,8 @@ describe('the publish workflow', () => {
     // 2027. A token left in a step's env would also be the credential npm falls
     // back to when the trusted publisher does not match, hiding the mismatch.
     expect(workflow.jobs.publish.permissions?.['id-token'], 'the job cannot ask GitHub for an OIDC token').toBe('write')
-    expect(workflowText).not.toMatch(/secrets\.NPM_TOKEN/)
-    for (const step of steps) {
-      expect(step.env?.NODE_AUTH_TOKEN, `"${step.name}" passes npm a stored token`).toBeUndefined()
-    }
+    // Anywhere: a step's env, the job's or the workflow's, under any secret.
+    expect(workflowText).not.toMatch(/NODE_AUTH_TOKEN|secrets\.NPM_TOKEN/)
   })
 
   it('publishes with an npm that trusted publishing works with, installed after the tests and before the tag', () => {
@@ -81,8 +79,14 @@ describe('the publish workflow', () => {
     const [major, minor, patch] = (/npm@(\d+)\.(\d+)\.(\d+)\b/.exec(steps[install].run ?? '') ?? []).slice(1).map(Number)
     expect(major, 'pin an exact npm version').toBeDefined()
     expect(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))), `npm ${major}.${minor}.${patch} predates trusted publishing`).toBe(true)
-    expect(install).toBeGreaterThan(indexOf(s => /npm test\b/.test(s.run ?? '')))
-    expect(install).toBeLessThan(indexOf(s => /git tag /.test(s.run ?? '')))
+    const tests = indexOf(s => /npm test\b/.test(s.run ?? ''))
+    const tag = indexOf(s => /git tag /.test(s.run ?? ''))
+    expect(tests, 'no step runs the tests').toBeGreaterThanOrEqual(0)
+    expect(install).toBeGreaterThan(tests)
+    expect(install).toBeLessThan(tag)
+    // On every run that tags, and so publishes: skipped, npm 10 would publish
+    // without ever trying the OIDC token.
+    expect(steps[install].if).toBe(steps[tag].if)
   })
 
   it('tags before it publishes, and takes the tag back off when the publish fails', () => {
@@ -134,12 +138,18 @@ function npmShim(latest: string | null, publishError?: string): string {
   return bin
 }
 
-/** Runs one step's script as Actions does, and returns what it wrote to GITHUB_OUTPUT. */
+/**
+ * Runs one step's script as Actions does, and returns what it wrote to GITHUB_OUTPUT.
+ *
+ * In Actions' default shell for a step that names none, `bash -e`, without
+ * pipefail. Run here with pipefail, `npm publish | tee` failed as it should
+ * while the workflow itself read a refused publish as a success.
+ */
 function runStep(script: string, cwd: string, env: Record<string, string> = {}): Record<string, string> {
   const output = join(mkdtempSync(join(tmpdir(), 'oc-out-')), 'github-output')
   writeFileSync(output, '')
   try {
-    execFileSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script], {
+    execFileSync('bash', ['--noprofile', '--norc', '-e', '-c', script], {
       cwd,
       env: { ...process.env, ...cleanGitEnv, GITHUB_OUTPUT: output, ...env },
       stdio: 'ignore',

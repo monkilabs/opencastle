@@ -177,9 +177,9 @@ jobs:
         if: steps.bump.outputs.type != 'none'
         run: npm test
 
-      # After the tests, so they keep to the npm CI tests with, and before the
-      # tag, so a failure here tags nothing. npm 11.5.1 is the first to trade
-      # the run's OIDC token for a publish; Node 22 bundles npm 10.
+      # After the tests, so they run on the same npm as CI, and before the tag,
+      # so a failure here tags nothing. npm 11.5.1 is the first to trade the
+      # run's OIDC token for a publish; Node 22 bundles npm 10.
       - name: Use an npm that publishes with trusted publishing
         if: steps.bump.outputs.type != 'none'
         run: npm install --global npm@11.21.3
@@ -221,6 +221,10 @@ jobs:
         if: steps.bump.outputs.type != 'none' && steps.tag.outputs.superseded != 'true'
         id: publish
         run: |
+          # The step's shell is Actions' default, bash -e, which has no
+          # pipefail: `npm publish | tee` then exits with tee's 0, and a refused
+          # publish went green, keeping its tag and making a GitHub Release.
+          set -o pipefail
           TAG="${{ steps.version.outputs.new }}"
           PKG_NAME=$(node -p "require('./package.json').name")
           PKG_VERSION=$(node -p "require('./package.json').version")
@@ -243,16 +247,16 @@ jobs:
           fi
 
           echo "::error::npm rejected the publish of ${PKG_NAME}@${PKG_VERSION}."
-          if grep -qE 'E404|ENEEDAUTH|E401' "$LOG"; then
-            # npm checks a trusted publisher only at publish time. One that does
-            # not match this run, or allows only staged publishing, reads as a
-            # 404 on the PUT or as no credential at all.
-            echo "::error::A 404 on PUT for a package that exists, or an authentication error, means npm does not trust this run to publish it, not that the package is missing."
-            echo "::error::On npmjs.com, ${PKG_NAME}'s Settings → Trusted publishing must name GitHub Actions, monkilabs, opencastle and publish.yml, and allow npm publish."
-          elif grep -q E409 "$LOG"; then
+          if grep -q E409 "$LOG"; then
             # npm can take minutes to list a version it has accepted, so the
             # version step can miss one published moments before.
             echo "::error::npm already holds ${PKG_VERSION}, or is still processing a publish of it. The next run bumps past the version npm lists as latest."
+          else
+            # npm checks a trusted publisher only at publish time, and a
+            # mismatch can read as a 404 on the PUT, as no credential at all, or
+            # as a refusal.
+            echo "::error::A 404 on PUT for a package that exists, or an authentication error, means npm does not trust this run to publish it, not that the package is missing."
+            echo "::error::On npmjs.com, ${PKG_NAME}'s Settings → Trusted publishing must name GitHub Actions, monkilabs, opencastle and publish.yml, and allow npm publish."
           fi
           exit 1
 
