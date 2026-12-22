@@ -61,9 +61,17 @@ describe('tier registry', () => {
     expect(tierForAgent('security-expert')).toBe('premium')
   })
 
+  it('never reviews on a weaker tier than the change was written on', () => {
+    // TIER_IDS runs from the strongest tier to the weakest.
+    const strength = (agent: string) => TIER_IDS.indexOf(tierForAgent(agent))
+    for (const author of ['developer', 'data-engineer', 'ui-ux-expert', 'testing-expert']) {
+      expect(strength('reviewer'), `reviewer against ${author}`).toBeLessThanOrEqual(strength(author))
+    }
+  })
+
   it('is case-insensitive on agent names', () => {
     expect(tierForAgent('Team-Lead')).toBe('premium')
-    expect(tierForAgent('REVIEWER')).toBe('economy')
+    expect(tierForAgent('WRITER')).toBe('economy')
   })
 })
 

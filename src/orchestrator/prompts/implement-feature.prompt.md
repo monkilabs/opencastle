@@ -14,6 +14,7 @@ Implement the change the user gave with this command — a feature, a roadmap it
 - Restate the goal and what "done" means in a sentence or two. For a large or open-ended request, suggest `/oc:brainstorm`.
 - Read what applies: the Project Context, `.opencastle/LESSONS-LEARNED.md`, `.opencastle/KNOWN-ISSUES.md`, and the code you will touch. Look for what already exists before writing anything new.
 - A tracker issue named in the request: read it. Its acceptance criteria are the definition of done. No issue, or one without criteria: write the criteria yourself, each one something a user, a test or a log can observe.
+- The code you will touch has a `SPEC.md`: its requirements are the acceptance criteria. Change them there before the code, and follow **unit-specs** for who writes the tests.
 - **Settle the open questions** before building. An open question is a decision only the person can make (what the product does, the scope, a trade-off) that the issue, the docs and the code leave open and that changes what you build: the issue's own open questions, and any you meet while reading. Ask them all in one message, each with its options and the one you recommend. Write the answers into the issue's description, or into the pull request's when there is no issue. Something more reading can settle is research: do it yourself. This step is done when no open question is left that would change what you build.
 
 ## 2. Plan it to its size
@@ -24,7 +25,7 @@ Implement the change the user gave with this command — a feature, a roadmap it
 ## 3. Build it
 
 - Follow the project's conventions and the skill for each domain you touch.
-- Write or update the tests with the change, not after it.
+- Write or update the tests with the change, not after it. A unit with a `SPEC.md` has its acceptance tests written first, by another agent (**unit-specs**).
 - Stay in scope: no refactoring the change does not need.
 
 ## 4. Verify it

@@ -24,6 +24,7 @@ Fix the bug the user described with this command, here, in this session.
 
 - The smallest change that removes the cause. No refactoring around it.
 - A regression test that fails without the fix and passes with it.
+- The code has a `SPEC.md`: the bug is a broken requirement or a missing one. Settle which there first (**unit-specs**).
 - Shared code: check every place that uses it.
 
 ## 4. Verify and deliver

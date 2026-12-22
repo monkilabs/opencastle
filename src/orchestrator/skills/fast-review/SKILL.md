@@ -13,7 +13,7 @@ No reviewer for research with no code change, a docs-only change, or ≤10 lines
 
 ## Review
 
-Give the reviewer the acceptance criteria with the evidence the author named for each (**validation-gates**), the diff, the files the change was allowed to touch, and the results of the tests, lint and build — not the conversation or the delegation prompt: it judges the result, not the intent.
+Give the reviewer the acceptance criteria with the evidence the author named for each (**validation-gates**), the diff, the files the change was allowed to touch, and the results of the tests, lint and build — not the conversation or the delegation prompt: it judges the result, not the intent. Run it on a model at least as strong as the one that wrote the change: a weaker reviewer can talk good code into a worse version.
 
 ```text
 You review a change. Be concise and specific.
@@ -29,6 +29,9 @@ Check: each criterion is met in the diff itself, following the author's evidence
 to the test or line it names · only the allowed files changed · nothing regressed ·
 errors are surfaced, not swallowed · the types are sound · no secret or injection
 vector · the edge cases are handled.
+
+A critical or major issue carries its proof: the criterion it breaks, or the input or
+steps that make the change fail. Without one, it is minor.
 
 VERDICT: PASS | FAIL
 ISSUES:
