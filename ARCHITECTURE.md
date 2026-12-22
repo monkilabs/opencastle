@@ -31,11 +31,11 @@ graph TB
         PERF[Performance Expert]
         OPS[DevOps &amp; Release]
         RES[Researcher]
+        REV[Reviewer]
     end
 
     subgraph Economy["Economy"]
         WRITE[Writer]
-        REV[Reviewer]
     end
 
     TL --> Premium
@@ -57,8 +57,8 @@ cost today, and which have been retired.
 | Tier | For |
 |------|-----|
 | Premium | Orchestration, architecture, security review — the hardest reasoning |
-| Standard | Feature work, schemas, UI, tests — the bulk of the work |
-| Economy | Review passes, docs, copy — high volume, low ambiguity |
+| Standard | Feature work, schemas, UI, tests, reviews — the bulk of the work |
+| Economy | Docs, copy, metadata — high volume, low ambiguity |
 
 Defined once in [`src/cli/tiers.ts`](src/cli/tiers.ts); agent frontmatter carries
 `tier:` and a test asserts no shipped file names a model.

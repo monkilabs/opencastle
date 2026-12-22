@@ -31,12 +31,12 @@ export const TIERS: Record<Tier, TierInfo> = {
   standard: {
     id: 'standard',
     label: 'Standard',
-    purpose: 'Feature work, schemas, UI, tests — the bulk of the work',
+    purpose: 'Feature work, schemas, UI, tests, reviews — the bulk of the work',
   },
   economy: {
     id: 'economy',
     label: 'Economy',
-    purpose: 'Review passes, docs, copy — high volume, low ambiguity',
+    purpose: 'Docs, copy, metadata — high volume, low ambiguity',
   },
 }
 
@@ -49,12 +49,15 @@ export function isTier(value: string): value is Tier {
 /**
  * Tier per agent. Agents absent from this map are Standard, which is the right
  * default for implementation work.
+ *
+ * The Reviewer is one of them on purpose: a reviewer weaker than the author can
+ * make a change worse. In a 2026 experiment (arXiv 2607.21656) the stronger
+ * model's drafts passed 91% of tasks alone and 83% after the weaker model's review.
  */
 const AGENT_TIERS: Record<string, Tier> = {
   'team-lead': 'premium',
   architect: 'premium',
   'security-expert': 'premium',
-  reviewer: 'economy',
   writer: 'economy',
 }
 

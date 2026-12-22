@@ -21,7 +21,7 @@ const agents = [
   { name: 'DevOps & Release', tier: 'standard' },
   { name: 'Researcher', tier: 'standard' },
   { name: 'Writer', tier: 'economy' },
-  { name: 'Reviewer', tier: 'economy' },
+  { name: 'Reviewer', tier: 'standard' },
 ];
 
 const features = [
@@ -282,7 +282,7 @@ const integrations = Object.keys(integrationBlurbs).map((id) => ({
 const integrationCount = Object.keys(PLUGINS).length;
 // The skills in src/orchestrator/skills/ (website-plugins.test.ts counts them),
 // plus the one every integration ships.
-const coreSkillCount = 17;
+const coreSkillCount = 18;
 const skillCount = coreSkillCount + Object.values(PLUGINS).filter((p) => p.skillName).length;
 // Counted the way docs-accuracy.test.ts counts it: every Markdown file the
 // compiler ships, split on whitespace.
@@ -593,7 +593,7 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
               Standard
             </div>
             <div class="tier-card__use">
-              Feature work, schemas, UI, tests — the bulk of the work
+              Feature work, schemas, UI, tests, reviews — the bulk of the work
             </div>
           </div>
           <div class="tier-card">
@@ -601,7 +601,7 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
               Economy
             </div>
             <div class="tier-card__use">
-              Review passes, docs, copy — high volume, low ambiguity
+              Docs, copy, metadata — high volume, low ambiguity
             </div>
           </div>
         </div>

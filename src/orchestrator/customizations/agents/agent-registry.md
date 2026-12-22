@@ -24,7 +24,7 @@ model — it knows which ones your account can reach and what they cost today.
 | **DevOps & Release** | Standard | Deployments, CI/CD, cron jobs, pre-release verification, changelogs |
 | **Researcher** | Standard | Codebase exploration, pattern discovery, git archaeology |
 | **Writer** | Economy | UI copy, error messages, docs, roadmaps, meta tags, structured data |
-| **Reviewer** | Economy | Fast review after every delegation |
+| **Reviewer** | Standard | Fast review after every delegation |
 
 ## Research Scopes
 

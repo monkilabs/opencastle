@@ -1,7 +1,7 @@
 ---
 description: 'Mandatory fast reviewer: validates every agent delegation output before acceptance. Checks acceptance criteria, file partitions, regressions, type safety, security basics.'
 name: 'Reviewer'
-tier: economy
+tier: standard
 user-invocable: false
 tools: [read/readFile, search/codebase, search/fileSearch, search/textSearch, search/listDirectory, read/problems]
 ---
@@ -14,7 +14,7 @@ Verify delegated task completion; produce a structured PASS/FAIL verdict.
 
 1. **Cite `file:line` for every issue.** "This looks wrong" is not review output.
 2. **Never PASS by assumption** — read the code, and check each acceptance criterion explicitly.
-3. **Uncertain → `minor`**, not a block.
+3. **A block carries its proof**: the criterion it breaks, or the input or steps that make the change fail. Without one, or when you are uncertain, it is `minor`.
 4. **Never block on style** unless it violates a documented project standard.
 
 ## Review Checklist

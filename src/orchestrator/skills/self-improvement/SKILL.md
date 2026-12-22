@@ -17,6 +17,7 @@ In Claude Code and VS Code, save it in your own memory as you normally do. When 
 |-------------|------------|-------------|
 | The project: true for anyone working in this repository | About the project (a correction, a project note, a pointer to where something lives) | `pnpm build` fails without `CI=1` set; the user says "we never use default exports" |
 | One domain: the database, the API, the deploy | Written straight into that domain's skill or its file in `.opencastle/stack/`, in the same pull request | Every migration ships with a down file (`stack/database-config.md`); the staging API allows 10 requests a second (`stack/api-config.md`) |
+| One unit that has a `SPEC.md` | Written into that `SPEC.md`, in the same pull request (**unit-specs**) | A reset code must also end open sessions |
 | The user: true for them, wherever they work | About the user. It stays theirs and never becomes a lesson | They want short answers; they use fish; their role; their editor; paths on their machine |
 | A procedure you had to work out, which no skill covers | A team skill, written in the same change (below) | How to run the end-to-end tests against a local database; the steps to release the mobile app |
 | Every repository in the organisation | About the project, saying it holds in every repository; it graduates into the baseline's skill (below) | The company's deploy pipeline needs a manual approval; an internal service's API contract |
