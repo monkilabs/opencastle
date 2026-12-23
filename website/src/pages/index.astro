@@ -402,6 +402,12 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
           <br />
           <span class="hero__title-gradient">Your team keeps it.</span>
         </h1>
+        <div class="hero__install">
+          <span class="hero__install-prompt" aria-hidden="true">$</span>
+          <code class="hero__install-command" id="install-command">npx opencastle init</code>
+          <button class="hero__install-copy" id="install-copy" type="button" aria-describedby="install-command">Copy</button>
+          <span class="sr-only" id="install-status" role="status"></span>
+        </div>
         <p class="hero__description">
           Every assistant now remembers what it learns, and keeps it to one
           person. OpenCastle makes it the team's: what agents remember about the
@@ -1104,6 +1110,30 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
           closeModal();
         }
         trapFocus(e);
+      });
+
+      // Copy the hero's install command. Where the browser refuses the
+      // clipboard, select the command so the visitor can copy it by hand.
+      const copyBtn = document.getElementById('install-copy');
+      const command = document.getElementById('install-command');
+      const copyStatus = document.getElementById('install-status');
+      let copyReset: ReturnType<typeof setTimeout> | undefined;
+      copyBtn?.addEventListener('click', async () => {
+        clearTimeout(copyReset);
+        copyStatus!.textContent = '';
+        try {
+          await navigator.clipboard.writeText(command!.textContent!.trim());
+          copyBtn.textContent = 'Copied';
+          copyStatus!.textContent = 'Install command copied';
+        } catch {
+          getSelection()?.selectAllChildren(command!);
+          copyBtn.textContent = 'Selected';
+          copyStatus!.textContent = 'Could not copy. The command is selected.';
+        }
+        copyReset = setTimeout(() => {
+          copyBtn.textContent = 'Copy';
+          copyStatus!.textContent = '';
+        }, 2000);
       });
 
       // Mobile nav toggle

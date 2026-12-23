@@ -333,7 +333,9 @@ img {
 }
 
 .hero__illustration img {
-  width: 360px;
+  /* Shrinks on a short screen, so the headline and the install command under it
+     stay above the fold. */
+  width: clamp(200px, 36vh, 360px);
   height: auto;
 }
 
@@ -386,6 +388,64 @@ img {
   color: var(--text-secondary);
   max-width: 600px;
   margin: 0 auto 40px;
+}
+
+.hero__install {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-bottom: 28px;
+  padding: 6px 6px 6px 16px;
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9375rem;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-accent);
+  border-radius: 10px;
+}
+
+.hero__install-prompt {
+  color: var(--text-accent);
+}
+
+.hero__install-command {
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.hero__install-copy {
+  /* Wide enough for "Selected", so the row does not jump when the label changes. */
+  min-width: 84px;
+  margin-left: 6px;
+  padding: 8px 12px;
+  font: 600 0.8125rem/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.hero__install-copy:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.hero__install-copy:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .hero__actions {
