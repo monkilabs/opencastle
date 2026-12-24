@@ -1,0 +1,38 @@
+# Every pull request title and commit subject starts with a
+# conventional-commit type (`feat: …`, `fix(auth): …`, `refactor!: …`):
+# monkilabs/.github's pr-title.
+#
+# WHY. publish.yml picks each release's version from the conventional-commit
+# types of the subjects merged since the last tag, and nothing checked them: a
+# merge titled "Add a flag" would cut a patch where a minor was due.
+#
+# COMMIT SUBJECTS TOO. A squash merge of a pull request with one commit takes
+# that commit's subject, not the title, and a rebase or a merge commit lands
+# every subject.
+#
+# A workflow of its own: it runs again when a title is edited, which the other
+# checks need not, and on pull requests that change only documents.
+name: PR title
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  # To list the commits. The action checks nothing out.
+  pull-requests: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Conventional title
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Check the title and the commit subjects
+        uses: monkilabs/.github/actions/pr-title@2ad41f90c9f3df2a40f023b4fbd5c94e19e38657 # monkilabs/.github#16
