@@ -32,6 +32,21 @@ export interface MemoryCandidate {
    * `<assistant>-memory:<file or block>#<hash of its text>`.
    */
   source: string
+  /**
+   * The repository its frontmatter says it is about, as written there; absent
+   * when it names none, which means the one whose memory this is.
+   */
+  repository?: string
+  /**
+   * For a memory recorded with its store's id, the source without it: what an
+   * earlier promotion of the same text, by hand, left on the lesson.
+   */
+  before?: string
+}
+
+/** A memory's source with the id of the store its file is in: `<assistant>-memory:<store>/<file>#<hash>`. */
+export function inStore(source: string, store: string): string {
+  return source.replace(':', `:${digest(store)}/`)
 }
 
 /**
@@ -53,8 +68,14 @@ export interface MemorySource {
   skipped: Array<[string, string]>
 }
 
-function home(): string {
+export function home(): string {
   return process.env.HOME || homedir()
+}
+
+/** A path for the reader, the home directory written as ~. */
+export function tilde(path: string): string {
+  const h = home()
+  return path === h ? '~' : path.startsWith(`${h}/`) ? `~${path.slice(h.length)}` : path
 }
 
 function expandHome(path: string): string {
@@ -184,13 +205,24 @@ interface MemoryFile {
   name: string
   description?: string
   type?: string
+  repository?: string
   body: string
 }
 
+/**
+ * The repository a memory's frontmatter names. A list, or anything else that
+ * is not one name, is kept as JSON: it names no repository a lesson could go
+ * to, and must not read as naming none.
+ */
+function namedRepository(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  return (typeof value === 'string' ? value.trim() : JSON.stringify(value)) || undefined
+}
+
 /** Markdown memory files, with or without frontmatter; MEMORY.md is an index. */
-function readMemoryFiles(dir: string): MemoryFile[] {
+function readMemoryFiles(dir: string, only?: string): MemoryFile[] {
   const out: MemoryFile[] = []
-  for (const file of readdirSync(dir).sort()) {
+  for (const file of only ? [only] : readdirSync(dir).sort()) {
     if (!file.endsWith('.md') || file === 'MEMORY.md') continue
     const abs = join(dir, file)
     if (!statSync(abs).isFile()) continue
@@ -200,7 +232,9 @@ function readMemoryFiles(dir: string): MemoryFile[] {
     try {
       meta = m ? ((parseYaml(m[1]) ?? {}) as Record<string, unknown>) : {}
     } catch {
-      meta = {}
+      // The rest can be done without. Where the memory belongs cannot: read as
+      // naming no repository, it would become a lesson of the wrong one.
+      meta = { repository: /^\s*repository:\s*["']?(.*?)["']?\s*$/m.exec(m?.[1] ?? '')?.[1] }
     }
     const nested = meta.metadata && typeof meta.metadata === 'object' ? (meta.metadata as Record<string, unknown>) : {}
     const type = typeof meta.type === 'string' ? meta.type : typeof nested.type === 'string' ? nested.type : undefined
@@ -209,6 +243,7 @@ function readMemoryFiles(dir: string): MemoryFile[] {
       name: typeof meta.name === 'string' ? meta.name : file.replace(/\.md$/, ''),
       description: typeof meta.description === 'string' ? meta.description : undefined,
       type,
+      repository: namedRepository(meta.repository ?? nested.repository),
       body: (m ? m[2] : text).trim(),
     })
   }
@@ -219,9 +254,9 @@ function readMemoryFiles(dir: string): MemoryFile[] {
  * Memory files as lessons. A file's own `# heading` is its title when it has
  * no description, and leaves the body so the lesson does not say it twice.
  */
-function fromMemoryFiles(dir: string, prefix: string, skipped: Array<[string, string]>): MemoryCandidate[] {
+function fromMemoryFiles(dir: string, prefix: string, skipped: Array<[string, string]>, only?: string): MemoryCandidate[] {
   const out: MemoryCandidate[] = []
-  for (const memory of readMemoryFiles(dir)) {
+  for (const memory of readMemoryFiles(dir, only)) {
     // Corrections, project notes and pointers to where things live are the
     // team's; a `user` memory is about one person, and stays theirs.
     if (memory.type && !['feedback', 'project', 'reference'].includes(memory.type)) {
@@ -233,17 +268,23 @@ function fromMemoryFiles(dir: string, prefix: string, skipped: Array<[string, st
     const raw = !memory.description && heading ? memory.body.slice(heading[0].length) : memory.body
     const body = prepare(memory.file, raw, skipped)
     if (body === null) continue
-    out.push({ label: memory.file, title, body, source: `${prefix}:${memory.file}#${digest(memory.body)}` })
+    out.push({
+      label: memory.file,
+      title,
+      body,
+      source: `${prefix}:${memory.file}#${digest(memory.body)}`,
+      ...(memory.repository && { repository: memory.repository }),
+    })
   }
   return out
 }
 
-/** Claude Code's auto memory, or a directory of memory files given with --from. */
-export function readMemoryDir(dir: string, assistant: string): MemorySource {
+/** Claude Code's auto memory, or what is given with --from: a directory of memory files, or `only` one in it. */
+export function readMemoryDir(dir: string, assistant: string, only?: string): MemorySource {
   const skipped: Array<[string, string]> = []
   // The prefix stays Claude Code's for --from too: lessons promoted that way
   // before this reader existed carry it, and must still count as promoted.
-  const candidates = fromMemoryFiles(dir, 'claude-code-memory', skipped)
+  const candidates = fromMemoryFiles(dir, 'claude-code-memory', skipped, only)
   return { assistant, where: dir, candidates, skipped }
 }
 
@@ -390,14 +431,4 @@ export function readRepositoryMemory(projectRoot: string): { sources: MemorySour
   sources.push(...readVscode(projectRoot), ...readCodex(projectRoot))
   const looked = [claude, ...vscodeUserDirs().map((d) => join(d, 'workspaceStorage')), ...['memories', 'memories_v2'].map((d) => join(process.env.CODEX_HOME || join(home(), '.codex'), d))]
   return { sources, looked }
-}
-
-/** Memories on this machine not yet promoted, by assistant. */
-export function unsharedMemory(projectRoot: string, promoted: Set<string>): Array<{ assistant: string; count: number }> {
-  const counts = new Map<string, number>()
-  for (const s of readRepositoryMemory(projectRoot).sources) {
-    const n = s.candidates.filter((c) => !promoted.has(c.source)).length
-    if (n > 0) counts.set(s.assistant, (counts.get(s.assistant) ?? 0) + n)
-  }
-  return [...counts].map(([assistant, count]) => ({ assistant, count }))
 }

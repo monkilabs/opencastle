@@ -159,6 +159,16 @@ describe('the memory of an assistant the project is not compiled for', () => {
     })
   })
 
+  it('does not count a memory about another repository, and says when one is held back', () => {
+    mkdirSync(memoryDir(), { recursive: true })
+    writeFileSync(join(memoryDir(), 'theirs.md'), '---\nname: theirs\nrepository: no-such-checkout\ntype: project\n---\n\nMigrations need a down file.\n')
+    expect(checkMemoryReach(dir, ['vscode'])).toEqual({
+      ok: true,
+      label: 'Team memory',
+      detail: 'shared when an agent stops in VS Code; 1 about another repository held back, and npx opencastle promote memory --dry-run says why',
+    })
+  })
+
   it('does not count a memory already shared as a lesson', () => {
     remember('build.md', 'project', 'pnpm build needs CI=1')
     const [memory] = readMemoryDir(memoryDir(), 'Claude Code').candidates

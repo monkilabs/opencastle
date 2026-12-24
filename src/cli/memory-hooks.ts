@@ -4,7 +4,7 @@ import { opencastleRunner } from './ci.js'
 import { cliVersionOf } from './layers.js'
 import { writeLessonRules } from './lessons-rules.js'
 import { readLessons } from './lessons.js'
-import { unsharedMemory } from './memory-sources.js'
+import { unsharedMemory } from './memory-routes.js'
 
 /**
  * The team's memory, shared by the assistant's own hook.
@@ -198,10 +198,13 @@ export function checkMemoryReach(
 ): { ok: boolean; warning?: boolean; label: string; detail: string; fix?: string } {
   const label = 'Team memory'
   let outside: Array<{ assistant: string; count: number }>
+  let held: number
   try {
     const { lessons } = readLessons(join(projectRoot, '.opencastle'))
     const promoted = new Set(lessons.map((l) => l.source).filter((s): s is string => Boolean(s)))
-    outside = unsharedMemory(projectRoot, promoted).filter((u) => !ides.includes(MEMORY_TARGET[u.assistant] ?? u.assistant))
+    const unshared = unsharedMemory(projectRoot, promoted)
+    outside = unshared.here.filter((u) => !ides.includes(MEMORY_TARGET[u.assistant] ?? u.assistant))
+    held = unshared.held
   } catch {
     return { ok: true, label, detail: 'could not read what the assistants on this machine remember' }
   }
@@ -219,10 +222,12 @@ export function checkMemoryReach(
     }
   }
   const sharing = ides.filter((i) => i === 'claude-code' || i === 'vscode').map((i) => (i === 'claude-code' ? 'Claude Code' : 'VS Code'))
+  // The hook's own report reaches nobody, so this is where a person hears of it.
+  const heldBack = held > 0 ? `; ${held} about another repository held back, and npx opencastle promote memory --dry-run says why` : ''
   return {
     ok: true,
     label,
-    detail: sharing.length > 0 ? `shared when an agent stops in ${sharing.join(' or ')}` : 'agents record lessons by instruction',
+    detail: `${sharing.length > 0 ? `shared when an agent stops in ${sharing.join(' or ')}` : 'agents record lessons by instruction'}${heldBack}`,
   }
 }
 

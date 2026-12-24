@@ -3,19 +3,20 @@
  * Claude Code config directory of the test's own.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { renderLesson } from './lessons.js'
+import { renderLesson, today } from './lessons.js'
 import { claudeMemoryDir } from './promote.js'
 
 interface Report {
-  shared: Array<{ assistant: string; lesson: string }>
-  updated: Array<{ assistant: string; lesson: string }>
-  left: Array<{ assistant: string; memory: string; why: string }>
-  duplicates: Array<{ assistant: string; lesson: string; of: string }>
+  shared: Array<{ assistant: string; lesson: string; repository?: string }>
+  updated: Array<{ assistant: string; lesson: string; repository?: string }>
+  left: Array<{ assistant: string; memory: string; why: string; repository?: string }>
+  duplicates: Array<{ assistant: string; lesson: string; of: string; repository?: string }>
+  note?: string
 }
 
 const pkgRoot = resolve(import.meta.dirname, '..', '..')
@@ -132,12 +133,12 @@ describe.skipIf(!built)('opencastle promote', () => {
   })
 
   describe('memory', () => {
-    const memoryDir = (): string => {
+    const memoryDir = (of = project): string => {
       const saved = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }
       process.env.HOME = home
       process.env.CLAUDE_CONFIG_DIR = config
       try {
-        return claudeMemoryDir(project)
+        return claudeMemoryDir(of)
       } finally {
         process.env.HOME = saved.HOME
         process.env.CLAUDE_CONFIG_DIR = saved.CLAUDE_CONFIG_DIR
@@ -429,6 +430,210 @@ describe.skipIf(!built)('opencastle promote', () => {
         expect(second.shared).toEqual([])
         expect(second.updated).toEqual([])
         expect(second.duplicates).toEqual([])
+      })
+    })
+
+    describe('a memory about another repository', () => {
+      let api: string
+      const lessonsIn = (dir: string): string[] => {
+        try {
+          return readdirSync(join(dir, '.opencastle', 'lessons'))
+        } catch {
+          return []
+        }
+      }
+      const lessonText = (dir: string, file: string): string => readFileSync(join(dir, '.opencastle', 'lessons', file), 'utf8')
+      const about = (repository: string | null, body: string, name = 'note'): string =>
+        `---\nname: ${name}\ndescription: "${name}: ${body}"\n${repository === null ? '' : `repository: ${repository}\n`}metadata:\n  type: project\n---\n\n${body}\n`
+      const hook = (cwd = project, ...args: string[]): Report => {
+        const out = spawnSync('node', [cli, 'promote', 'memory', '--json', ...args], { cwd, encoding: 'utf8', env: env(), input: '{}' })
+        expect(out.status, out.stderr).toBe(0)
+        expect(out.stdout.trim().split('\n')).toHaveLength(1)
+        return JSON.parse(out.stdout) as Report
+      }
+
+      beforeEach(() => {
+        api = join(root, 'api')
+        write(api, { 'CLAUDE.md': '# API\n' })
+        execFileSync('git', ['init', '-q'], { cwd: api })
+        expect(run(api, 'init', '--yes').status).toBe(0)
+      })
+
+      it('becomes a lesson there and not here, once, and keeps that lesson when it changes', () => {
+        write(memoryDir(), {
+          'ours.md': about(null, 'Set CI=1 before pnpm build.', 'ours'),
+          'theirs.md': about('api', 'Migrations need a down file.', 'theirs'),
+          'me.md': memory('me', 'user', 'Prefers short answers.').replace('metadata:', 'repository: api\nmetadata:'),
+        })
+        const first = hook()
+        expect(first.shared).toEqual([
+          { assistant: 'Claude Code', lesson: expect.stringMatching(/^\.opencastle\/lessons\/.*-ours-.*\.md$/) },
+          { assistant: 'Claude Code', lesson: expect.stringMatching(/\/api\/\.opencastle\/lessons\/.*-theirs-.*\.md$/), repository: 'api' },
+        ])
+        expect(first.left).toEqual([{ assistant: 'Claude Code', memory: 'me.md', why: 'about you, not the project' }])
+        expect(lessonsIn(project)).toHaveLength(1)
+        const [file] = lessonsIn(api)
+        expect(lessonsIn(api)).toEqual([file])
+        expect(lessonText(api, file)).toContain('Migrations need a down file.')
+        // Everything its own agents load has the lesson, as if promoted there.
+        expect(readFileSync(join(api, '.claude', 'rules', 'opencastle-lessons.md'), 'utf8')).toContain('Migrations need a down file.')
+        expect(run(api, 'sync', '--check').status).toBe(0)
+        expect(run(project, 'sync', '--check').status).toBe(0)
+
+        const again = hook()
+        expect([again.shared, again.updated, again.duplicates]).toEqual([[], [], []])
+        expect(run(project, 'promote', 'memory').stdout).toMatch(/theirs\.md: already a lesson in .*\/api\n/)
+
+        // What its team set on the lesson stays when the memory changes.
+        writeFileSync(join(api, '.opencastle', 'lessons', file), lessonText(api, file).replace('severity: "medium"', 'severity: "high"'))
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a tested down file.', 'theirs') })
+        expect(hook().updated).toEqual([{ assistant: 'Claude Code', lesson: expect.stringContaining(`/api/.opencastle/lessons/${file}`), repository: 'api' }])
+        expect(lessonsIn(api)).toEqual([file])
+        expect(lessonText(api, file)).toContain('Migrations need a tested down file.')
+        expect(lessonText(api, file)).toContain('severity: "high"')
+        expect(lessonsIn(project)).toHaveLength(1)
+      })
+
+      it('is shown with its target before anything is written there', () => {
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        const before = execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: api, encoding: 'utf8' })
+        const out = run(project, 'promote', 'memory', '--dry-run')
+        expect(out.status, out.stderr).toBe(0)
+        expect(out.stdout).toMatch(/Would write .*\/api\/\.opencastle\/lessons\/.*-theirs-.*\.md \(theirs\.md is about api\)/)
+        expect(hook(project, '--dry-run').shared).toEqual([{ assistant: 'Claude Code', lesson: expect.stringContaining('/api/.opencastle/lessons/'), repository: 'api' }])
+        expect(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: api, encoding: 'utf8' })).toBe(before)
+        expect(lessonsIn(api)).toEqual([])
+      })
+
+      it('is held back, not written here, when its repository cannot be found; from its checkout, one file promotes it', () => {
+        write(memoryDir(), { 'theirs.md': about('billing', 'Invoices round down.', 'theirs'), 'ours.md': about(null, 'Set CI=1.', 'ours') })
+        const report = hook()
+        expect(report.shared).toHaveLength(1)
+        expect(report.left).toEqual([{ assistant: 'Claude Code', memory: 'theirs.md', repository: 'billing', why: expect.stringContaining('there is no') }])
+        const human = run(project, 'promote', 'memory')
+        expect(human.stdout).toMatch(/! theirs\.md names billing and is held back: there is no .*\/billing: .*promote memory --from <this memory file> there/)
+        expect(lessonsIn(project)).toHaveLength(1)
+
+        const billing = join(root, 'elsewhere', 'billing')
+        write(billing, { 'CLAUDE.md': '# Billing\n' })
+        execFileSync('git', ['init', '-q'], { cwd: billing })
+        expect(run(billing, 'init', '--yes').status).toBe(0)
+        const byHand = run(billing, 'promote', 'memory', '--from', join(memoryDir(), 'theirs.md'))
+        expect(byHand.status, byHand.stderr).toBe(0)
+        expect(lessonsIn(billing)).toHaveLength(1)
+        expect(run(billing, 'promote', 'memory', '--from', join(memoryDir(), 'MEMORY.md')).stderr).toContain('no memory at')
+        // The whole store from there takes its own and nothing that names another.
+        write(memoryDir(), { 'api.md': about('api', 'For the api.', 'api') })
+        expect(hook(billing, '--from', memoryDir()).left.map((l) => l.memory)).toEqual(['api.md'])
+        expect(lessonsIn(billing)).toHaveLength(2)
+      })
+
+      it('and one of the same name in that repository’s own memory each keep a lesson, which neither rewrites', () => {
+        write(memoryDir(), { 'build.md': about('api', 'From the web session.', 'build') })
+        write(memoryDir(api), { 'build.md': about(null, 'From the api session.', 'build') })
+        hook()
+        hook(api)
+        const both = lessonsIn(api).map((f) => lessonText(api, f))
+        expect(both).toHaveLength(2)
+        for (const from of [project, api, project]) {
+          const { shared, updated, duplicates } = hook(from)
+          expect([shared, updated, duplicates]).toEqual([[], [], []])
+        }
+        expect(lessonsIn(api).map((f) => lessonText(api, f))).toEqual(both)
+      })
+
+      it('gets one lesson when both repositories keep their memory in one directory', () => {
+        for (const dir of [project, api]) write(dir, { '.claude/settings.local.json': JSON.stringify({ autoMemoryDirectory: '~/shared-memory' }) })
+        write(join(home, 'shared-memory'), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        expect(hook().shared).toHaveLength(1)
+        expect(hook(api).shared).toEqual([])
+        expect(lessonsIn(api)).toHaveLength(1)
+        expect(lessonsIn(project)).toEqual([])
+      })
+
+      it('names the copy an earlier run left here, once the memory says where it belongs', () => {
+        write(memoryDir(), { 'theirs.md': about(null, 'Migrations need a down file.', 'theirs') })
+        hook()
+        const [stray] = lessonsIn(project)
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        expect(hook().duplicates).toEqual([
+          { assistant: 'Claude Code', lesson: `.opencastle/lessons/${stray}`, of: expect.stringContaining('/api/.opencastle/lessons/'), repository: 'api' },
+        ])
+        const human = run(project, 'promote', 'memory')
+        expect(human.stdout).toContain(`.opencastle/lessons/${stray} is about api, whose lesson is`)
+        expect(human.stdout).toContain('delete it here, then run npx opencastle sync')
+        // It is the person's to delete, and doing so settles it.
+        expect(lessonsIn(project)).toEqual([stray])
+        rmSync(join(project, '.opencastle', 'lessons', stray))
+        expect(run(project, 'sync', '--yes').status).toBe(0)
+        const settled = hook()
+        expect([settled.shared, settled.duplicates]).toEqual([[], []])
+        expect(lessonsIn(project)).toEqual([])
+      })
+
+      it('does not call this repository’s own lesson a copy when a store given with --from has a file of its name', () => {
+        write(memoryDir(), { 'build.md': about(null, 'Set CI=1.', 'build') })
+        hook()
+        write(join(root, 'store'), { 'build.md': about('api', 'Build with pnpm.', 'build') })
+        const report = hook(project, '--from', join(root, 'store'))
+        expect(report.shared).toEqual([{ assistant: 'Memory', lesson: expect.stringContaining('/api/'), repository: 'api' }])
+        expect(report.duplicates).toEqual([])
+      })
+
+      it('takes over the lesson someone already moved there by hand', () => {
+        write(memoryDir(), { 'theirs.md': about(null, 'Migrations need a down file.', 'theirs') })
+        hook()
+        const [file] = lessonsIn(project)
+        write(api, { [`.opencastle/lessons/${file}`]: lessonText(project, file) })
+        rmSync(join(project, '.opencastle', 'lessons', file))
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        hook()
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a tested down file.', 'theirs') })
+        hook()
+        expect(lessonsIn(api)).toEqual([file])
+        expect(lessonText(api, file)).toContain('a tested down file')
+      })
+
+      it.skipIf(process.getuid?.() === 0)('does not keep this repository’s lessons from being written when that one cannot be', () => {
+        write(memoryDir(), { 'a-theirs.md': about('api', 'Migrations need a down file.', 'theirs'), 'ours.md': about(null, 'Set CI=1.', 'ours') })
+        chmodSync(join(api, '.opencastle'), 0o555)
+        try {
+          const report = hook()
+          expect(report.shared).toEqual([{ assistant: 'Claude Code', lesson: expect.stringContaining('ours') }])
+          expect(report.left).toEqual([{ assistant: 'Claude Code', memory: 'a-theirs.md', repository: 'api', why: expect.stringMatching(/EACCES|EPERM/) }])
+        } finally {
+          chmodSync(join(api, '.opencastle'), 0o755)
+        }
+        expect(hook().shared).toHaveLength(1)
+      })
+
+      it.skipIf(process.getuid?.() === 0)('says which repository to sync when its list of lessons could not be rewritten', () => {
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        chmodSync(join(api, '.opencastle', 'LESSONS-LEARNED.md'), 0o444)
+        const report = hook()
+        expect(report.shared).toHaveLength(1)
+        expect(report.note).toMatch(/^run npx opencastle sync in .*\/api, whose list of lessons could not be rewritten/)
+      })
+
+      it('is not written through a link among that repository’s lessons, new or changed', () => {
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a down file.', 'theirs') })
+        const lessons = join(api, '.opencastle', 'lessons')
+        const outside = join(root, 'outside.md')
+        const name = `${today()}-theirs-migrations-need-a-down-file.md`
+        mkdirSync(lessons, { recursive: true })
+        symlinkSync(outside, join(lessons, name))
+        expect(hook().left).toEqual([{ assistant: 'Claude Code', memory: 'theirs.md', repository: 'api', why: expect.stringContaining('is a link') }])
+        expect(existsSync(outside)).toBe(false)
+
+        rmSync(join(lessons, name))
+        hook()
+        expect(readdirSync(lessons)).toEqual([name])
+        renameSync(join(lessons, name), outside)
+        symlinkSync(outside, join(lessons, name))
+        const before = readFileSync(outside, 'utf8')
+        write(memoryDir(), { 'theirs.md': about('api', 'Migrations need a tested down file.', 'theirs') })
+        expect(hook().updated).toEqual([])
+        expect(readFileSync(outside, 'utf8')).toBe(before)
       })
     })
 
