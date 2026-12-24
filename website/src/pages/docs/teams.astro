@@ -871,6 +871,13 @@ $ npx opencastle baseline check opencastle-baseline
             about the project: a team set up for VS Code that works in Claude Code would otherwise share nothing.
           </p>
           <p>
+            <strong>A lesson goes to the repository it is about.</strong> An assistant files every memory under the
+            repository its session started in, though the session may work in several. So agents name the other
+            repository in the memory's frontmatter, <code>repository: api</code>, and the lesson is written in that
+            checkout, beside this one, for a pull request there. When OpenCastle cannot tell where that is, it holds the
+            memory back rather than write it here: <code>npx opencastle promote memory --dry-run</code> says which and why.
+          </p>
+          <p>
             <strong>Every assistant loads the lessons on its own.</strong> Claude Code reads
             <code>.claude/rules/opencastle-lessons.md</code>, VS Code
             <code>.github/instructions/opencastle-lessons.instructions.md</code>, Cursor and Windsurf an always-on rule:
@@ -983,7 +990,7 @@ $ npx opencastle baseline check opencastle-baseline
           </p>
 
           <h4 class="arch-subheading">promote</h4>
-          <pre><code>npx opencastle promote &lt;skill|memory&gt; [name|path] [--to &lt;dir&gt;] [--from &lt;dir&gt;] [--force] [--dry-run] [--json]</code></pre>
+          <pre><code>npx opencastle promote &lt;skill|memory&gt; [name|path] [--to &lt;dir&gt;] [--from &lt;path&gt;] [--force] [--dry-run] [--json]</code></pre>
           <p>
             Copies a skill from your own skill directories into <code>.opencastle/skills/</code> or a baseline, or turns
             what Claude Code, VS Code and Codex remembered about the repository into lessons. See <a class="docs-link" href="#memory">Team Memory</a>
