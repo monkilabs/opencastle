@@ -16,6 +16,7 @@ In Claude Code and VS Code, save it in your own memory as you normally do. When 
 | It is about | Save it as | For example |
 |-------------|------------|-------------|
 | The project: true for anyone working in this repository | About the project (a correction, a project note, a pointer to where something lives) | `pnpm build` fails without `CI=1` set; the user says "we never use default exports" |
+| Another repository than the one this session started in | About the project, with `repository: <its folder's name>` in the memory's frontmatter: the lesson is written in that repository, not in this one. In any other assistant, record the lesson from that repository's folder | Working from `web`, you find that `api`'s tests need a local Redis: `repository: api` |
 | One domain: the database, the API, the deploy | Written straight into that domain's skill or its file in `.opencastle/stack/`, in the same pull request | Every migration ships with a down file (`stack/database-config.md`); the staging API allows 10 requests a second (`stack/api-config.md`) |
 | One unit that has a `SPEC.md` | Written into that `SPEC.md`, in the same pull request (**unit-specs**) | A reset code must also end open sessions |
 | The user: true for them, wherever they work | About the user. It stays theirs and never becomes a lesson | They want short answers; they use fish; their role; their editor; paths on their machine |
@@ -29,6 +30,7 @@ In Claude Code and VS Code, save it in your own memory as you normally do. When 
 - A title, the memory's description or `--title`, is at most 140 characters and states the trap and the fix: "`pnpm build` fails without `CI=1`: set it in the build script".
 - A lesson copied from memory is category `general`, severity `medium`, and cites nothing. When your task touches one, set them in its file, and cite the code with `npx opencastle lesson verify <id> --cite <path>`.
 - To change a lesson copied from memory, edit the memory. The next promote rewrites that lesson's title and body in place and keeps its category, severity and citations.
+- A memory names one repository. For a lesson here that is about another, name that repository in its memory, run `npx opencastle promote memory`, and delete the copy it names here.
 
 ## Record a lesson
 

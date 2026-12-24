@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { checkSkill } from './agent-plugin.js'
 import { LESSONS_DIR, newLessonId, newestFirst, readLessons, renderLesson, today, type Lesson } from './lessons.js'
 import { lessonsRuleOverflow, lessonsRuleOverflowNotice, manifestIdes, refreshLessons } from './lessons-rules.js'
-import { memoryKey, readMemoryDir, readRepositoryMemory, type MemoryCandidate, type MemorySource } from './memory-sources.js'
+import { recordedIn, routeMemory, throughLink } from './memory-routes.js'
+import { home, memoryKey, readMemoryDir, readRepositoryMemory, tilde, type MemoryCandidate, type MemorySource } from './memory-sources.js'
 import { scanForSecrets } from './secret-scan.js'
 import { getOrchestratorRoot } from './copy.js'
 import { c } from './prompt.js'
@@ -53,14 +53,21 @@ const HELP = `
                       directory is written as ~. Cursor keeps its memories
                       on its servers and Copilot Memory lives on GitHub;
                       neither can be read.
+                      A memory whose frontmatter names another repository
+                      (repository: api, or acme/api) becomes a lesson there
+                      instead, when its checkout is in the folder this one is
+                      in and is set up with OpenCastle. Otherwise it is held
+                      back, and the output says why.
 
   Options:
     --to <dir>      skill: a baseline or Agent Plugin directory to put it in
-    --from <dir>    memory: read memory files from this directory instead
+    --from <path>   memory: read memory files from this directory, or this
+                    one file, instead
     --force         skill: replace a team skill with the same name
     --dry-run       Say what would be written, and write nothing
     --json          memory: one line of JSON and exit 0, as the assistants'
-                    memory hooks run it
+                    memory hooks run it; an entry for another repository
+                    names it
     --help, -h      Show this help
 `
 
@@ -75,15 +82,6 @@ function flag(args: string[], name: string): string | undefined {
   const v = args[at + 1]
   if (!v || v.startsWith('--')) fail(`${name} needs a value`)
   return v
-}
-
-function home(): string {
-  return process.env.HOME || homedir()
-}
-
-function tilde(path: string): string {
-  const h = home()
-  return path === h ? '~' : path.startsWith(`${h}/`) ? `~${path.slice(h.length)}` : path
 }
 
 function projectRootFrom(cwd: string): string {
@@ -224,7 +222,7 @@ export { claudeMemoryDir } from './memory-sources.js'
 /** What `promote memory` does with one memory. */
 type MemoryPlan =
   /** A lesson records its exact source: it has not changed since. */
-  | { kind: 'unchanged' }
+  | { kind: 'unchanged'; lesson?: Lesson }
   | { kind: 'new' }
   /** A lesson written from an earlier version of it: rewritten in place. */
   | { kind: 'update'; lesson: Lesson }
@@ -247,14 +245,13 @@ interface Duplicate {
  * duplicates: the newest active one is kept, and the others are reported so
  * someone can archive them.
  */
-function planMemories(sources: MemorySource[], lessons: Lesson[]): { plans: Map<MemoryCandidate, MemoryPlan>; duplicates: Map<MemoryCandidate, Duplicate[]> } {
+function planMemories(candidates: MemoryCandidate[], lessons: Lesson[]): { plans: Map<MemoryCandidate, MemoryPlan>; duplicates: Map<MemoryCandidate, Duplicate[]> } {
   const byKey = new Map<string, Lesson[]>()
   for (const l of [...lessons].sort(newestFirst)) {
     if (!l.source) continue
     const key = memoryKey(l.source)
     byKey.set(key, [...(byKey.get(key) ?? []), l])
   }
-  const candidates = sources.flatMap((s) => s.candidates)
   const plans = new Map<MemoryCandidate, MemoryPlan>()
   // Each lesson belongs to one memory. One assistant can keep two stores for a
   // folder, each with a file of the same name, and those must not take turns
@@ -271,7 +268,7 @@ function planMemories(sources: MemorySource[], lessons: Lesson[]): { plans: Map<
   for (const memory of candidates) {
     const exact = (byKey.get(memoryKey(memory.source)) ?? []).find((l) => l.source === memory.source)
     if (!exact) continue
-    plans.set(memory, { kind: 'unchanged' })
+    plans.set(memory, { kind: 'unchanged', lesson: exact })
     claim(memory, exact)
   }
   const planned = new Set<string>()
@@ -283,7 +280,9 @@ function planMemories(sources: MemorySource[], lessons: Lesson[]): { plans: Map<
       continue
     }
     planned.add(memory.source)
-    const same = byKey.get(memoryKey(memory.source)) ?? []
+    // The same text, promoted by hand before it was recorded with its store's
+    // id, is this memory's lesson too: updating it records the id.
+    const same = [...(byKey.get(memoryKey(memory.source)) ?? []), ...lessons.filter((l) => memory.before && l.source === memory.before)]
     const earlier = same.find((l) => l.status === 'active' && !claimed.has(l))
     if (earlier) {
       plans.set(memory, { kind: 'update', lesson: earlier })
@@ -308,14 +307,83 @@ function archivedWhy(lesson: Lesson): string {
     : `its lesson .opencastle/${LESSONS_DIR}/${lesson.file} is archived, so update the file it was merged into instead`
 }
 
+/**
+ * `repository` is on an entry about another repository than the one `promote`
+ * runs in, as the memory names it. A lesson in another repository is given by
+ * its path from the home directory, one in this by its path in the project.
+ */
 interface MemoryReport {
-  shared: Array<{ assistant: string; lesson: string }>
-  updated: Array<{ assistant: string; lesson: string }>
-  left: Array<{ assistant: string; memory: string; why: string }>
-  duplicates: Array<{ assistant: string; lesson: string; of: string }>
+  shared: Array<{ assistant: string; lesson: string; repository?: string }>
+  updated: Array<{ assistant: string; lesson: string; repository?: string }>
+  left: Array<{ assistant: string; memory: string; why: string; repository?: string }>
+  duplicates: Array<{ assistant: string; lesson: string; of: string; repository?: string }>
+  note?: string
 }
 
 const lessonPath = (file: string): string => `.opencastle/${LESSONS_DIR}/${file}`
+
+/** A repository this run writes lessons in: the one it runs in, or another that a memory names. */
+interface Destination {
+  root: string
+  /** As the memory names it; absent for the one `promote` runs in. */
+  repository?: string
+  lessons: Lesson[]
+  taken: Set<string>
+  memories: MemoryCandidate[]
+  plans: Map<MemoryCandidate, MemoryPlan>
+  duplicates: Map<MemoryCandidate, Duplicate[]>
+  changed: boolean
+}
+
+function destination(root: string, repository?: string): Destination {
+  const { lessons } = readLessons(join(root, '.opencastle'))
+  return { root, repository, lessons, taken: new Set(lessons.map((l) => l.id)), memories: [], plans: new Map(), duplicates: new Map(), changed: false }
+}
+
+/** A lesson's path for the reader: from the project here, from the home directory elsewhere. */
+function shownIn(to: Destination, file: string): string {
+  return to.repository ? tilde(join(to.root, lessonPath(file))) : lessonPath(file)
+}
+
+/**
+ * Write a lesson file. In another repository's checkout nothing is written
+ * through a link, and a new lesson never replaces a file that is there.
+ */
+function writeLesson(to: Destination, file: string, lesson: Omit<Lesson, 'file'>, isNew: boolean): void {
+  if (to.repository && throughLink(to.root, lessonPath(file))) throw new Error(`${shownIn(to, file)} is a link`)
+  const path = join(to.root, lessonPath(file))
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, renderLesson(lesson), { flag: isNew && to.repository ? 'wx' : 'w' })
+}
+
+/** Where each memory goes and what it is recorded as there, or why it is held back. */
+type Placed = Map<MemoryCandidate, { to: Destination; memory: MemoryCandidate } | { repository: string; why: string }>
+
+function placeMemories(sources: MemorySource[], projectRoot: string, ownStores: boolean): { here: Destination; elsewhere: Destination[]; placed: Placed } {
+  const here = destination(projectRoot)
+  const others = new Map<string, Destination>()
+  const placed: Placed = new Map()
+  for (const source of sources) {
+    for (const candidate of source.candidates) {
+      const route = routeMemory(candidate, projectRoot)
+      if (route.kind === 'held') {
+        placed.set(candidate, route)
+        continue
+      }
+      let to = here
+      if (route.kind === 'there') {
+        to = others.get(route.root) ?? destination(route.root, route.repository)
+        others.set(route.root, to)
+      }
+      const memory = recordedIn(to.root, candidate, source.where, to === here && ownStores)
+      to.memories.push(memory)
+      placed.set(candidate, { to, memory })
+    }
+  }
+  const elsewhere = [...others.values()]
+  for (const to of [here, ...elsewhere]) Object.assign(to, planMemories(to.memories, to.lessons))
+  return { here, elsewhere, placed }
+}
 
 function promoteMemory(args: string[], dryRun: boolean): void {
   // --json is how the assistants' hooks run it: one line of JSON, no prose,
@@ -333,104 +401,155 @@ function promoteMemory(args: string[], dryRun: boolean): void {
   const from = flag(args, '--from')
   let sources: MemorySource[]
   if (from) {
-    const dir = resolve(process.cwd(), from.replace(/^~(?=\/|$)/, home()))
-    if (!existsSync(dir)) return stop(`no memory at ${tilde(dir)}`)
-    sources = [readMemoryDir(dir, 'Memory')]
+    const given = resolve(process.cwd(), from.replace(/^~(?=\/|$)/, home()))
+    if (!existsSync(given)) return stop(`no memory at ${tilde(given)}`)
+    const one = statSync(given).isFile()
+    const source = readMemoryDir(one ? dirname(given) : given, 'Memory', one ? basename(given) : undefined)
+    if (one && source.candidates.length + source.skipped.length === 0) return stop(`${tilde(given)} is not a memory file`)
+    sources = [source]
   } else {
     const found = readRepositoryMemory(projectRoot)
     sources = found.sources
     if (sources.length === 0) {
       return stop(
         `no memory at ${tilde(found.looked[0])}, in VS Code's storage for this folder, or in ${tilde(dirname(found.looked[found.looked.length - 1]))}/memories — ` +
-          'each assistant writes it once it has saved one for this repository; --from <dir> reads another. ' +
+          'each assistant writes it once it has saved one for this repository; --from <path> reads another. ' +
           'Cursor keeps its memories on its servers and Copilot Memory lives on GitHub, so neither can be read here.',
       )
     }
   }
 
   refreshLessons(customizations)
-  const { lessons } = readLessons(customizations)
-  const { plans, duplicates } = planMemories(sources, lessons)
-  const taken = new Set(lessons.map((l) => l.id))
+  const { here, elsewhere, placed } = placeMemories(sources, projectRoot, !from)
+  // A lesson here whose memory now belongs elsewhere was written before the
+  // memory named its repository. Its file name finds it, as it does for an
+  // update, but a store given with --from can share a name with this
+  // repository's own: there, only the same text will do.
+  const hereKeys = new Set(here.memories.map((m) => memoryKey(m.source)))
+  const strayFrom = ({ source }: MemoryCandidate): Lesson[] =>
+    hereKeys.has(memoryKey(source))
+      ? []
+      : here.lessons.filter((l) => l.status === 'active' && l.source && (from ? l.source === source : memoryKey(l.source) === memoryKey(source)))
   const report = emptyReport()
-  let changed = 0
 
   if (!json) console.log(`\n  🏰 ${c.bold('Promote memory')}`)
   for (const source of sources) {
-    const wrote: string[] = []
-    const rewrote: Array<[string, string]> = []
-    const repeats: Array<Duplicate & { memory: string }> = []
-    const skipped = [...source.skipped]
-    for (const memory of source.candidates) {
-      repeats.push(...(duplicates.get(memory) ?? []).map((d) => ({ ...d, memory: memory.label })))
-      const plan = plans.get(memory) ?? { kind: 'new' }
-      if (plan.kind === 'unchanged') {
-        skipped.push([memory.label, 'already a lesson'])
+    const { assistant } = source
+    const wrote: Array<{ lesson: string; memory: string; repository?: string }> = []
+    const rewrote: typeof wrote = []
+    const repeats: Array<Duplicate & { memory: string; to: Destination }> = []
+    const strays: Array<{ lesson: Lesson; of: string; repository: string }> = []
+    const skipped: Array<{ memory: string; why: string; repository?: string; is?: 'a lesson' | 'held back' }> = source.skipped.map(([memory, why]) => ({ memory, why }))
+    for (const candidate of source.candidates) {
+      const { label } = candidate
+      const place = placed.get(candidate)
+      if (!place) continue
+      if ('why' in place) {
+        skipped.push({ memory: label, why: place.why, repository: place.repository, is: 'held back' })
         continue
       }
+      const { to, memory } = place
+      const { repository } = to
+      repeats.push(...(to.duplicates.get(memory) ?? []).map((d) => ({ ...d, memory: label, to })))
+      const plan = to.plans.get(memory) ?? { kind: 'new' }
       if (plan.kind === 'archived') {
-        skipped.push([memory.label, archivedWhy(plan.lesson)])
+        skipped.push({ memory: label, why: `${archivedWhy(plan.lesson)}${repository ? `, in ${tilde(to.root)}` : ''}`, repository })
         continue
       }
-      if (plan.kind === 'update') {
+      let file: string | undefined
+      if (plan.kind === 'unchanged') {
+        file = plan.lesson?.file
+        skipped.push({ memory: label, why: `already a lesson${repository ? ` in ${tilde(to.root)}` : ''}`, is: 'a lesson' })
+      } else {
         // The memory is the lesson's source of truth: what it says now replaces
         // what it said. What the team set on the lesson — its category,
         // severity, citations and when they were verified — stays.
-        const lesson: Lesson = { ...plan.lesson, title: memory.title, body: memory.body, source: memory.source }
-        rewrote.push([lessonPath(lesson.file), memory.label])
-        if (!dryRun) writeFileSync(join(customizations, LESSONS_DIR, lesson.file), renderLesson(lesson))
-        continue
+        const lesson: Omit<Lesson, 'file'> =
+          plan.kind === 'update'
+            ? { ...plan.lesson, title: memory.title, body: memory.body, source: memory.source }
+            : {
+                id: newLessonId(memory.title, today(), to.taken),
+                title: memory.title,
+                category: 'general',
+                severity: 'medium',
+                added: today(),
+                citations: [],
+                status: 'active',
+                source: memory.source,
+                body: memory.body,
+              }
+        file = plan.kind === 'update' ? plan.lesson.file : `${lesson.id}.md`
+        to.taken.add(lesson.id)
+        try {
+          if (!dryRun) writeLesson(to, file, lesson, plan.kind === 'new')
+        } catch (err) {
+          // Another repository's checkout is not ours to count on, and must not
+          // keep this one's lessons from being written.
+          if (!repository) throw err
+          skipped.push({ memory: label, why: (err as Error).message, repository, is: 'held back' })
+          continue
+        }
+        to.changed = true
+        ;(plan.kind === 'update' ? rewrote : wrote).push({ lesson: shownIn(to, file), memory: label, repository })
       }
-      const id = newLessonId(memory.title, today(), taken)
-      taken.add(id)
-      const lesson: Omit<Lesson, 'file'> = {
-        id,
-        title: memory.title,
-        category: 'general',
-        severity: 'medium',
-        added: today(),
-        citations: [],
-        status: 'active',
-        source: memory.source,
-        body: memory.body,
-      }
-      wrote.push(lessonPath(`${id}.md`))
-      if (!dryRun) {
-        mkdirSync(join(customizations, LESSONS_DIR), { recursive: true })
-        writeFileSync(join(customizations, LESSONS_DIR, `${id}.md`), renderLesson(lesson))
+      if (repository && file) {
+        const of = shownIn(to, file)
+        strays.push(...strayFrom(candidate).map((lesson) => ({ lesson, of, repository })))
       }
     }
-    changed += wrote.length + rewrote.length
-    report.shared.push(...wrote.map((lesson) => ({ assistant: source.assistant, lesson })))
-    report.updated.push(...rewrote.map(([lesson]) => ({ assistant: source.assistant, lesson })))
-    report.left.push(...skipped.filter(([, why]) => why !== 'already a lesson').map(([memory, why]) => ({ assistant: source.assistant, memory, why })))
-    report.duplicates.push(...repeats.map((d) => ({ assistant: source.assistant, lesson: lessonPath(d.lesson.file), of: lessonPath(d.of.file) })))
+    report.shared.push(...wrote.map(({ lesson, repository }) => ({ assistant, lesson, repository })))
+    report.updated.push(...rewrote.map(({ lesson, repository }) => ({ assistant, lesson, repository })))
+    report.left.push(...skipped.filter((s) => s.is !== 'a lesson').map(({ memory, why, repository }) => ({ assistant, memory, why, repository })))
+    report.duplicates.push(
+      ...repeats.map((d) => ({ assistant, lesson: shownIn(d.to, d.lesson.file), of: shownIn(d.to, d.of.file), repository: d.to.repository })),
+      ...strays.map((d) => ({ assistant, lesson: lessonPath(d.lesson.file), of: d.of, repository: d.repository })),
+    )
     if (json) continue
-    console.log(`\n  ${c.bold(source.assistant)} ${c.dim(`from ${tilde(source.where)}`)}`)
-    for (const w of wrote) console.log(`  ${c.green(dryRun ? '+' : '✓')} ${dryRun ? 'Would write' : 'Wrote'} ${w}`)
-    for (const [lesson, memory] of rewrote) {
-      console.log(`  ${c.green(dryRun ? '~' : '✓')} ${dryRun ? 'Would update' : 'Updated'} ${lesson} ${c.dim(`(${memory} has changed)`)}`)
+    console.log(`\n  ${c.bold(assistant)} ${c.dim(`from ${tilde(source.where)}`)}`)
+    for (const w of wrote) {
+      console.log(`  ${c.green(dryRun ? '+' : '✓')} ${dryRun ? 'Would write' : 'Wrote'} ${w.lesson}${w.repository ? c.dim(` (${w.memory} is about ${w.repository})`) : ''}`)
     }
-    for (const [file, why] of skipped) console.log(`  ${c.dim(`- ${file}: ${why}`)}`)
+    for (const w of rewrote) {
+      console.log(`  ${c.green(dryRun ? '~' : '✓')} ${dryRun ? 'Would update' : 'Updated'} ${w.lesson} ${c.dim(`(${w.memory} has changed)`)}`)
+    }
+    for (const s of skipped) {
+      console.log(s.is === 'held back' ? `  ${c.yellow('!')} ${s.memory} names ${s.repository} and is held back: ${s.why}` : `  ${c.dim(`- ${s.memory}: ${s.why}`)}`)
+    }
     for (const d of repeats) {
       console.log(
-        `  ${c.yellow('!')} ${lessonPath(d.lesson.file)} is an older copy of ${d.memory}, which ${lessonPath(d.of.file)} holds — archive it: ` +
+        `  ${c.yellow('!')} ${shownIn(d.to, d.lesson.file)} is an older copy of ${d.memory}, which ${shownIn(d.to, d.of.file)} holds — archive it${d.to.repository ? ' there' : ''}: ` +
           c.cyan(`npx opencastle lesson archive ${d.lesson.id} --into ${lessonPath(d.of.file)}`),
       )
     }
+    for (const d of strays) {
+      console.log(`  ${c.yellow('!')} ${lessonPath(d.lesson.file)} is about ${d.repository}, whose lesson is ${d.of} — delete it here, then run ${c.cyan('npx opencastle sync')}`)
+    }
   }
-  if (!dryRun && changed > 0) refreshLessons(customizations)
+  const changed = [here, ...elsewhere].filter((to) => to.changed)
+  if (!dryRun) {
+    for (const to of changed.filter((x) => x !== here)) {
+      try {
+        refreshLessons(join(to.root, '.opencastle'))
+      } catch (err) {
+        report.note = `run npx opencastle sync in ${tilde(to.root)}, whose list of lessons could not be rewritten: ${(err as Error).message}`
+        if (!json) console.log(`\n  ${c.yellow('!')} ${report.note}`)
+      }
+    }
+    if (here.changed) refreshLessons(customizations)
+  }
 
   if (json) {
     console.log(JSON.stringify(report))
     return
   }
-  if (changed === 0) console.log(`\n  ${c.dim('Nothing new to promote.')}`)
+  if (changed.length === 0) console.log(`\n  ${c.dim('Nothing new to promote.')}`)
   else if (!dryRun) {
     if (report.shared.length > 0) {
       console.log(`\n  ${c.dim('Each new lesson is category general, severity medium: set them, and add --cite where a lesson is about code.')}`)
     }
     console.log(`${report.shared.length > 0 ? '' : '\n'}  ${c.dim('The pull request that commits them is where the team agrees.')}`)
+    const roots = changed.filter((to) => to !== here).map((to) => tilde(to.root))
+    if (roots.length > 0) console.log(`  ${c.dim(`Another repository’s are uncommitted changes in its own checkout: ${roots.join(', ')}.`)}`)
   }
   // Said here and by sync, which a person runs. The hook's run reaches nobody.
   const overflow = lessonsRuleOverflow(projectRoot, manifestIdes(projectRoot))

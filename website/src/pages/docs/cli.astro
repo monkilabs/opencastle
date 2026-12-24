@@ -378,10 +378,10 @@ const commands = [
     usage: 'npx opencastle promote <skill|memory> [name|path] [options]',
     options: [
       { flag: '--to <dir>', desc: 'skill: a baseline or Agent Plugin directory to put it in' },
-      { flag: '--from <dir>', desc: 'memory: read memory files from this directory instead' },
+      { flag: '--from <path>', desc: 'memory: read memory files from this directory, or this one file, instead' },
       { flag: '--force', desc: 'skill: replace a team skill with the same name' },
       { flag: '--dry-run', desc: 'Say what would be written, and write nothing' },
-      { flag: '--json', desc: 'memory: one line of JSON, and exit 0 whatever happens — what the memory hook runs' },
+      { flag: '--json', desc: 'memory: one line of JSON, and exit 0 whatever happens — what the memory hook runs. An entry for another repository names it' },
       { flag: '--help, -h', desc: 'Show help' },
     ],
     details: [
@@ -393,6 +393,7 @@ const commands = [
   <li><strong>Codex</strong> — the blocks of <code>$CODEX_HOME/memories/MEMORY.md</code> whose directory is this repository: their reusable knowledge and failures, not the user preferences or the session list.</li>
 </ul>
 <p>Cursor keeps its memories on its own servers, and Copilot Memory lives on GitHub, so neither can be read. Memories that hold a credential, and ones already promoted, are left out, and paths in your home directory are written as <code>~</code>. Each lesson records which memory it came from, so running it again adds only what is new. A memory edited since it was promoted updates its lesson in place: the title and body change, and the category, severity and citations someone set on the lesson stay. An edited memory whose lesson was archived is left out, naming the file the lesson was merged into: change that file instead. Lessons an earlier release wrote for each edit of one memory are named, so you can archive all but the newest. When the lessons rule leaves lessons out, the output ends by saying so, as <code>sync</code> does.</p>
+<p>A session often works in more than one repository, and the assistant files every memory under the one it started in. A memory about another names it in its frontmatter, <code>repository: api</code> or <code>repository: acme/api</code>, and becomes a lesson there, not here. The name is that repository's folder, looked up in the folder this checkout is in and never followed as a path, and the repository must be set up with OpenCastle. The lesson is an uncommitted change in that checkout, for a pull request there. A memory OpenCastle cannot place, because no such folder is there, or the folder is a link or another owner's repository, is held back with the reason and written nowhere; <code>--dry-run</code> and <code>--json</code> show where each one would go. To place one by hand, run <code>npx opencastle promote memory --from &lt;memory file&gt;</code> in the repository it is about. A lesson that landed here before its memory named another repository is named, so you can delete it.</p>
 <p>You rarely run it yourself. <code>init</code> and <code>sync</code> add a hook that runs <code>promote memory --json</code> when an agent stops: on <code>SessionEnd</code> in Claude Code's <code>.claude/settings.json</code>, beside any hooks of yours, and on <code>Stop</code> in VS Code's <code>.github/hooks/opencastle.json</code>. <code>--json</code> prints one line of JSON and always exits 0, as a hook needs. <code>sync --check</code> fails when the hook is missing, and <code>remove</code> takes it back. How lessons reach the team: <a href="/docs/teams#memory">Team Memory</a>.</p>` },
     ],
     examples: [

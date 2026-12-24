@@ -742,14 +742,14 @@ by hand, and the record never came out consistent enough to rely on.
 | `init` | Set up the project from detected stack and existing assistant config, or for the assistants `--ides` names |
 | `sync` | Recompile every configured target from source |
 | `add <pack>` | Adopt an integration and recompile |
-| `doctor` | Diagnose configuration problems, and warn when an assistant the project is not compiled for keeps memories about it the team does not have (`checkMemoryReach` in `memory-hooks.ts`) |
+| `doctor` | Diagnose configuration problems, warn when an assistant the project is not compiled for keeps memories about it the team does not have, and say when one about another repository is held back (`checkMemoryReach` in `memory-hooks.ts`) |
 | `remove` | Remove OpenCastle, keeping or deleting generated files |
 | `explain` | What every assistant here is given, where each piece comes from, and what you still need to set up |
 | `review` | What a change does to the assistants, compared with the lock at a base ref |
 | `ci` | Write a GitHub Actions workflow running `sync --check` and `review`, and optionally CODEOWNERS lines |
 | `baseline` | Scaffold (`init`) or validate (`check`) a baseline package — one that `init` creates is also an Agent Plugin |
 | `plugin` | Check an Agent Plugin, build Claude Code's files from it (`build`), write marketplace files for a directory of them (`index`) |
-| `promote` | Copy a personal skill into the team's sources or a baseline (`skill`), or what Claude Code, VS Code and Codex remember about this repository into lessons (`memory`, read by `memory-sources.ts`); a memory edited since it was promoted updates its lesson in place. Compiling for Claude Code or VS Code adds a hook that runs it when an agent stops (`memory-hooks.ts`). Claude Code, VS Code, Cursor and Windsurf get a lessons rule they load on their own (`lessons-rules.ts`): every `high` lesson, then the newest within the index's token budget, the rest named by count; Codex, OpenCode and Antigravity read the index by instruction |
+| `promote` | Copy a personal skill into the team's sources or a baseline (`skill`), or what Claude Code, VS Code and Codex remember about this repository into lessons (`memory`, read by `memory-sources.ts`); a memory edited since it was promoted updates its lesson in place, and one whose frontmatter names another `repository` becomes a lesson in that checkout, beside this one, or is held back (`memory-routes.ts`). Compiling for Claude Code or VS Code adds a hook that runs it when an agent stops (`memory-hooks.ts`). Claude Code, VS Code, Cursor and Windsurf get a lessons rule they load on their own (`lessons-rules.ts`): every `high` lesson, then the newest within the index's token budget, the rest named by count; Codex, OpenCode and Antigravity read the index by instruction |
 | `fleet` | OpenCastle and baseline versions, and MCP server spread, across many repositories' locks |
 | `convoy` | Experimental: plan multi-step work and run it with agents in parallel |
 

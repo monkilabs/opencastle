@@ -108,7 +108,8 @@ senior's is.
 - **Shared memory, apart from personal.** Agents save what they learn as they
   always do. When an agent stops, a hook in Claude Code or VS Code turns what is
   about the project into a lesson in `.opencastle/lessons/`, and leaves what is
-  about the person. Lessons go into the pull request with the work, cite the
+  about the person. One about another repository names it, and becomes a lesson
+  there. Lessons go into the pull request with the work, cite the
   code they are about, and `doctor` names one whose code has changed. Steps an
   agent had to work out, such as how to run the tests or release, become a
   team skill in the same pull request.
