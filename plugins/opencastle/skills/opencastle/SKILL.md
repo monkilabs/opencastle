@@ -71,7 +71,8 @@ It names each file that differs from its source. Before any sync, find out why e
    nothing.
 2. Show the user what it printed, and ask whether to go on. The preview leaves these out, so tell them as well:
    - It adds a block to a root file the team already has, such as `CLAUDE.md`, below their own text.
-   - It configures the MCP servers of the integrations it lists. `npx opencastle add --list` shows them all.
+   - It configures the MCP servers that the detected integrations bring. After `init`, `npx opencastle explain` names
+     each server and what it runs, so report them then.
    - For Claude Code and VS Code it adds a hook that turns what an agent remembered about the project into a lesson when
      it is done.
    - A CI check can fail pull requests whose compiled files are out of date. It adds `opencastle` as a dev dependency.
@@ -80,14 +81,14 @@ It names each file that differs from its source. Before any sync, find out why e
 4. Carry over the team's rules. What they wrote in a root file stays there, and **only the assistant that reads that
    file knows it**. Copy each rule that holds for all of them into `.opencastle/instructions/`, and tell the user the
    original can go.
-5. Correct `.opencastle/project.instructions.md` against the code and those rules. `init` writes `npm` when it finds no
-   lockfile, for one.
+5. Correct `.opencastle/project.instructions.md` and every file in `.opencastle/stack/` against the code and those rules.
+   Without a lockfile, `init` assumes `npm`, for one.
 6. Fill in what the code could not say: follow the `bootstrap-customizations` prompt, in
    `.github/prompts/oc.bootstrap-customizations.prompt.md` for Copilot or
    `.claude/commands/oc/bootstrap-customizations.md` for Claude Code.
 7. Run `npx opencastle sync --yes`, then `npx opencastle sync --check` and `npx opencastle doctor`. Both exit 0 on a setup
-   that contradicts the team, so also read what each assistant now loads. Done when every rule from step 4 is in it,
-   and nothing disagrees with one.
+   that contradicts the team, so also read the instructions each assistant now loads before every task. Done when every
+   rule from step 4 is in them, and nothing there or in `.opencastle/stack/` disagrees with one.
 8. If they want the CI check: add `opencastle` as a dev dependency with the project's own package manager, run
    `npx opencastle sync --yes` again, which points the hook at that copy, and then `npx opencastle ci`. Check that
    `.gitignore` lists `node_modules/`.
