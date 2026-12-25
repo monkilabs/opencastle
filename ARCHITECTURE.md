@@ -705,7 +705,9 @@ defaults are held to the rules a supply-chain review would apply:
 - **Pinned or owned.** A server launched through a package runner is pinned to
   an exact version, or runs the project's own dependency with `npx --no` (Prisma,
   Convex, Nx — the version the project's lockfile pins), or is the vendor's own
-  remote server. [`pins.test.ts`](src/orchestrator/plugins/pins.test.ts) enforces
+  remote server. Nx is a partial exception: the lockfile pins the `nx` command,
+  but `nx mcp` then downloads and runs the latest `nx-mcp`.
+  [`pins.test.ts`](src/orchestrator/plugins/pins.test.ts) enforces
   it. `npm run mcp:check` confirms every pin still exists on the registry and runs
   weekly in CI; `npm run mcp:bump` moves pins to the latest release. A tool an
   agent is given by name was read in the pinned package, and
