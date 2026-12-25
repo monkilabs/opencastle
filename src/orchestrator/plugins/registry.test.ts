@@ -122,4 +122,12 @@ describe('the MCP tools an integration gives an agent', () => {
     expect(READ_IN_PACKAGE, `${spec} is not read yet`).toHaveProperty([spec])
     expect(named.sort()).toEqual(READ_IN_PACKAGE[spec].trim().split(/\s+/))
   })
+
+  it("the Nx skill sends an agent to no tool `nx mcp` hides", () => {
+    // Read in nx-mcp 0.25.5: `--minimal`, on unless someone turns it off,
+    // removes these. `nx mcp` runs the newest nx-mcp, so there is no pin here.
+    const hidden = /nx_(?:available_plugins|workspace_path|workspace|project_details|generators|generator_schema)\b/g
+    const skill = readFileSync(join(import.meta.dirname, 'nx', 'skills', 'nx-workspace', 'SKILL.md'), 'utf8')
+    expect(skill.match(hidden) ?? []).toEqual([])
+  })
 })
