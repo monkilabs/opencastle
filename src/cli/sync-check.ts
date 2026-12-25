@@ -628,7 +628,9 @@ async function compareProject(
             `(npx opencastle add ${pluginIds(audit.removed).join(' ')} keeps them)`
           : '',
         audit.blockedByPolicy.length > 0
-          ? `sync removes ${audit.blockedByPolicy.map((k) => `${k} (${resolved.blocked.get(k) ?? "refused by the team's MCP policy"})`).join(', ')}`
+          ? `sync removes ${audit.blockedByPolicy
+              .map((k) => `${k} (${resolved.blocked.get(k) ?? resolved.blocked.get(pluginForServer(k)?.mcpServerKey ?? k) ?? "refused by the team's MCP policy"})`)
+              .join(', ')}`
           : '',
         audit.retired.length > 0 ? `no longer defined by any team layer, so sync removes: ${audit.retired.join(', ')}` : '',
       ].filter(Boolean)

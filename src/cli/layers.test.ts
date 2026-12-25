@@ -451,6 +451,17 @@ describe('what review found, kept fixed', () => {
       expect.objectContaining({ level: 'warning', message: 'allows MCP server "Astro docs", which is called "astro-docs" now', fix: 'write "astro-docs"' }),
     ])
 
+    write(project, { '.opencastle/config.json': '{ "policy": { "mcp": { "allow": ["Astro*"] } } }' })
+    const byPattern = resolveHere(astro)
+    expect(byPattern.blocked.has('astro-docs')).toBe(false)
+    expect(byPattern.issues).toEqual([
+      expect.objectContaining({ level: 'warning', message: 'allows MCP server "Astro docs" by "Astro*"; it is called "astro-docs" now', fix: 'add "astro-docs"' }),
+    ])
+
+    // Both keys, for a repository on either release: nothing to say.
+    write(project, { '.opencastle/config.json': '{ "policy": { "mcp": { "allow": ["Astro docs", "astro-docs"] } } }' })
+    expect(resolveHere(astro).issues).toEqual([])
+
     write(project, { '.opencastle/config.json': '{ "policy": { "mcp": { "allow": ["Linear"] } } }' })
     expect(resolveHere(astro).blocked.get('astro-docs')).toBe('not on the MCP allowlist of project')
   })

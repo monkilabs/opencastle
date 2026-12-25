@@ -878,7 +878,7 @@ export default async function update({
   }
   if (teamRemoved.size > 0) {
     console.log(
-      `  ${c.yellow('-')} Removed ${teamRemoved.size} MCP server(s) the team's layers retired or its policy does not allow: ` +
+      `  ${c.yellow('-')} Removed ${teamRemoved.size} MCP server(s) the team's layers retired or replaced, or its policy does not allow: ` +
         [...teamRemoved].sort().join(', '),
     )
   }

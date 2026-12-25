@@ -333,6 +333,17 @@ export function auditMcpConfig(
     } else if (team?.retired.includes(server)) {
       sync = 'removes'
       removal = 'retired'
+    } else if (team && ownKey !== server && (ownKey in team.expected || team.blocked.has(ownKey))) {
+      // Under a key the integration had before, while the team decides the
+      // current one: `sync` takes ours out, and leaves one someone changed.
+      if (!isOurEntry(server, entry, ide, given)) {
+        plugin = undefined
+      } else if (team.blocked.has(ownKey)) {
+        sync = 'removes'
+        removal = 'policy'
+      } else {
+        sync = 'replaces'
+      }
     } else if (plugin) {
       // Outside the stack, `sync` removes only an entry it gave the project,
       // still as a release wrote it (`isOurEntry`); one a person changed or

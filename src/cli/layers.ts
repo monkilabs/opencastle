@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { join, resolve, relative, dirname, isAbsolute, sep } from 'node:path'
 import { tmpdir } from 'node:os'
-import { PLUGINS, pluginForServer } from '../orchestrator/plugins/index.js'
+import { PLUGINS, earlierServerKeys, pluginForServer } from '../orchestrator/plugins/index.js'
 import { getOrchestratorRoot, getPluginsRoot } from './copy.js'
 import { getExcludedSkills, getExcludedAgents, getIncludedPluginIds, getIncludedMcpServers, getRequiredMcpEnvVars, getExcludedCoreSkills } from './stack-config.js'
 import { splitFrontmatter, parseFrontmatterString } from './adapters/frontmatter.js'
@@ -861,7 +861,7 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
       // would let someone believe they had allowed it.
       for (const pattern of p.mcp.allow) {
         if (pattern.includes('*')) continue
-        const by = disallowedBy(policy, pattern)
+        const by = disallowedBy(policy, pluginForServer(pattern)?.mcpServerKey ?? pattern)
         if (by) {
           issues.push({
             level: 'warning',
@@ -873,16 +873,21 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
       }
       // A list written before an integration's server was renamed still allows it.
       const patterns = [...p.mcp.allow]
-      for (const pattern of p.mcp.allow) {
-        const now = pluginForServer(pattern)?.mcpServerKey
-        if (!now || now === pattern) continue
-        patterns.push(now)
-        issues.push({
-          level: 'warning',
-          where,
-          message: `allows MCP server "${pattern}", which is called "${now}" now`,
-          fix: `write "${now}"`,
-        })
+      for (const plugin of Object.values(PLUGINS)) {
+        const now = plugin.mcpServerKey
+        if (!now || patterns.some((x) => globMatch(x, now))) continue
+        for (const old of earlierServerKeys(plugin)) {
+          const by = p.mcp.allow.find((x) => globMatch(x, old))
+          if (!by) continue
+          patterns.push(now)
+          issues.push({
+            level: 'warning',
+            where,
+            message: `allows MCP server "${old}"${by === old ? ', which' : ` by "${by}"; it`} is called "${now}" now`,
+            fix: `${by === old ? 'write' : 'add'} "${now}"`,
+          })
+          break
+        }
       }
       policy.allowLists.push({ by: layer.id, where, patterns })
     }

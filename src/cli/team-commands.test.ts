@@ -228,7 +228,7 @@ describe.skipIf(!built)('a repository extending a baseline', () => {
     expect(check.code).toBe(1)
     expect(check.out).toContain('acme-db (excluded by project)')
     const sync = run(dir, ['sync', '--yes'])
-    expect(sync.out.replace(/\x1b\[[0-9;]*m/g, '')).toMatch(/Removed \d MCP server\(s\) the team's layers retired or its policy does not allow: acme-db/)
+    expect(sync.out.replace(/\x1b\[[0-9;]*m/g, '')).toMatch(/Removed \d MCP server\(s\) the team's layers retired or replaced, or its policy does not allow: acme-db/)
     expect(run(dir, ['sync', '--check']).code).toBe(0)
   })
 

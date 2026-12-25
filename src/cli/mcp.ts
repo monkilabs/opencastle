@@ -922,7 +922,7 @@ export interface RebuildOutcome {
   removed: string[];
   /** Team servers written or rewritten to match their layer. */
   teamWritten: string[];
-  /** Team servers retired, and integration servers the policy refuses, deleted. */
+  /** Team servers retired, and integration servers a layer replaces or its policy refuses, deleted. */
   teamRemoved: string[];
 }
 
@@ -977,18 +977,23 @@ export async function rebuildMcpConfig(
   // policy refuses — are left to `applyTeamPlan`, which reports them apart.
   const teamOwned = new Set([...Object.keys(team?.servers ?? {}), ...(team?.blocked ?? [])]);
   const removed: string[] = [];
+  const superseded: string[] = [];
   for (const key of Object.keys(existingServers)) {
     // By its integration's current key: one still under an old key is dropped
     // with the integration, and moved to the new key below when it stays.
     const current = pluginForServer(key)?.mcpServerKey;
-    if (current && !includedServers.has(current) && !teamOwned.has(key)) {
+    if (!current || teamOwned.has(key)) continue;
+    // `applyTeamPlan` goes by the current key, so what the team decided about
+    // the server would miss ours under an old one, and the check asks for it.
+    const decided = teamOwned.has(current);
+    if (decided || !includedServers.has(current)) {
       // Only one we gave the project, still exactly as we wrote it. One under
       // the same name that differs is a person's — their own server, or ours
       // tuned since — and deleting it lost their URL, args and env without a
       // backup; one the stack never included is theirs however it reads.
       if (!isOurEntry(key, existingServers[key], ide, given)) continue;
       delete existingServers[key];
-      removed.push(key);
+      (decided ? superseded : removed).push(key);
     }
   }
 
@@ -1056,5 +1061,5 @@ export async function rebuildMcpConfig(
   // Re-scaffold: merges new plugin servers into the cleaned config, and writes
   // the team's servers exactly as its layers define them.
   const after = await scaffoldMcpConfig(projectRoot, destRelPath, stack, repoInfo, ide, team);
-  return { upgraded, removed, teamWritten: after.team?.written ?? [], teamRemoved: after.team?.removed ?? [] };
+  return { upgraded, removed, teamWritten: after.team?.written ?? [], teamRemoved: [...superseded, ...(after.team?.removed ?? [])] };
 }
