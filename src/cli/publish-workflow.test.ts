@@ -267,6 +267,12 @@ describe('how far a release moves the version', () => {
     ['a footer', 'feat(cli): one flag for targets\n\nThe three old ones did the same thing.\n\nBREAKING CHANGE: --ide is gone; pass --ides.\n\nCo-Authored-By: A <a@example.com>'],
     ['a footer under another', 'fix: read the config once\n\nIt was read per target.\n\nRefs: #12\nBREAKING-CHANGE: a config that does not parse stops the run.'],
     ["a squashed commit's footer", 'feat(cli): one flag for targets (#12)\n\n* feat(cli): one flag for targets\n\nBREAKING CHANGE: --ide is gone; pass --ides.\n\n* docs: the flag'],
+    // GitHub lists the commits of a squashed pull request in the body, each
+    // under `* `, and only the title is left as the subject.
+    ["a squashed commit's `!`", 'feat(cli): one flag for targets (#12)\n\n* feat(cli)!: one flag for targets\n\nThe three old ones did the same thing.\n\n* docs: the flag'],
+    ["the `!` of the last commit squashed", 'fix: read the config once (#12)\n\n* fix: read the config once\n\n* refactor!: drop the per-target reader'],
+    // git reads both lines as the subject, so `%b` does not have the footer.
+    ['a footer with no blank line above it', 'fix: read the config once\nBREAKING CHANGE: a config that does not parse stops the run.'],
   ])('to a major for %s', (_what, message) => {
     expect(bump('fix: something small', message, 'docs: a page')).toBe('major')
   })
@@ -278,6 +284,8 @@ describe('how far a release moves the version', () => {
     ['quoted or listed', 'docs: the footer\n\n`BREAKING CHANGE:` starts it.\n- BREAKING CHANGE: goes last\n    BREAKING CHANGE: as an example'],
     ['in the subject', 'fix: the breaking change notice wraps'],
     ['as an exclamation', 'fix: stop saying done!: it was not'],
+    ['as an exclamation in a list', 'fix: the messages (#12)\n\n* fix: the messages\n\n* stop saying done!: it was not'],
+    ['of a type someone writes about', 'docs: the release rule\n\nfeat!: releases a major.\n- feat!: does too\n  * fix(cli)!: and this'],
   ])('not to a major for the words %s', (_what, message) => {
     expect(bump(message)).toBe('patch')
   })

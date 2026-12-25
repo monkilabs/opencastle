@@ -55,7 +55,7 @@ jobs:
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           RANGE=${LAST_TAG:+$LAST_TAG..}HEAD
           COMMITS=$(git log "$RANGE" --format="%s")
-          BODIES=$(git log "$RANGE" --format="%b")
+          MESSAGES=$(git log "$RANGE" --format="%B")
 
           if [ -z "$COMMITS" ]; then
             echo "type=none" >> "$GITHUB_OUTPUT"
@@ -65,12 +65,17 @@ jobs:
           echo "Commits since $LAST_TAG:"
           echo "$COMMITS"
 
-          # Check for breaking changes: a `!` before the subject's colon, after the
-          # scope when there is one, or a footer. The footer counts only as
-          # Conventional Commits writes it, in capitals at the start of a line,
-          # so a sentence about breaking changes is not one.
+          # Check for breaking changes: a `!` before a subject's colon, after the
+          # scope when there is one, or a footer. A squashed pull request keeps
+          # its commits' subjects in the body, each after `* `, and its title may
+          # lack the `!`. The footer counts only as Conventional Commits writes
+          # it, in capitals at the start of a line, so a sentence about breaking
+          # changes is not one. It is read from the whole message: git takes a
+          # footer with no blank line above it for part of the subject, and `%b`
+          # leaves it out.
           if grep -qE '^[A-Za-z]+(\([^()]+\))?!:' <<< "$COMMITS" ||
-            grep -qE '^BREAKING[ -]CHANGE:' <<< "$BODIES"; then
+            grep -qE '^\* [A-Za-z]+(\([^()]+\))?!:' <<< "$MESSAGES" ||
+            grep -qE '^BREAKING[ -]CHANGE:' <<< "$MESSAGES"; then
             echo "type=major" >> "$GITHUB_OUTPUT"
           elif grep -qE '^feat(\(.+\))?:' <<< "$COMMITS"; then
             echo "type=minor" >> "$GITHUB_OUTPUT"

@@ -136,9 +136,12 @@ one pick its version:
 | Any other type | patch |
 
 A pull request is squashed into one commit, named after its title, or after its
-commit when it has only one. For a breaking change, put the `!` in both. The
-footer is read in capitals at the start of a line, anywhere in the body. When
-you only write about it, keep it off the start of a line.
+commit when it has only one. The body lists the squashed commits, each on a line
+that starts with `* `, and a `!` there counts as one in the title does. A pull
+request with one commit has no such list, so put the `!` in the title too.
+
+The footer is read in capitals at the start of a line, anywhere in the message.
+When you only write about either, keep it off the start of a line.
 
 ### Review Expectations
 
