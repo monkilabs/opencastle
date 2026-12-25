@@ -32,6 +32,8 @@ const architecture = readFileSync(join(repoRoot, 'ARCHITECTURE.md'), 'utf8')
 const cliSource = readFileSync(join(repoRoot, 'bin', 'cli.mjs'), 'utf8')
 
 const orchestrator = join(repoRoot, 'src', 'orchestrator')
+/** The Agent Plugins published from this repository, which tell agents to run the CLI. */
+const ownPlugins = join(repoRoot, 'plugins')
 
 function countDirEntries(dir: string, filter: (_name: string) => boolean): number {
   if (!existsSync(dir)) return 0
@@ -158,6 +160,7 @@ describe('shipped content instructs only commands that exist', () => {
     ...contentFilesFor(orchestratorRoot, ['.md']),
     ...contentFilesFor(join(repoRoot, 'tools'), ['.md', '.sh', '.tape']),
     ...contentFilesFor(join(repoRoot, 'website', 'src'), ['.astro', '.md', '.mdx']),
+    ...contentFilesFor(ownPlugins, ['.md']),
   ])
 
   // The invention check reads any word after `opencastle` as a command name, which
@@ -169,6 +172,7 @@ describe('shipped content instructs only commands that exist', () => {
     ...contentFilesFor(orchestratorRoot, ['.md']),
     // The planner's templates: not compiled, but agents read them all the same.
     ...contentFilesFor(join(repoRoot, 'src', 'cli', 'convoy', 'prompts'), ['.md']),
+    ...contentFilesFor(ownPlugins, ['.md']),
   ])
 
   it('has content to check', () => {
@@ -566,6 +570,7 @@ describe.skipIf(!cliBuilt)('documented flags are flags the command declares', ()
     ...contentFilesFor(join(repoRoot, 'src', 'orchestrator'), ['.md']),
     ...contentFilesFor(join(repoRoot, 'tools'), ['.md', '.sh', '.tape']),
     ...contentFilesFor(join(repoRoot, 'website', 'src'), ['.astro', '.md', '.mdx']),
+    ...contentFilesFor(ownPlugins, ['.md']),
     ...['README.md', 'ARCHITECTURE.md']
       .map((f) => join(repoRoot, f))
       .filter((f) => existsSync(f)),
