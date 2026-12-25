@@ -433,7 +433,7 @@ async function handleTrackerConfig(
   content = content.replace('# Task Tracker Configuration', `# ${displayed} Configuration`)
 
   const renameComment =
-    '<!-- Populated by `npx opencastle init`.\n     Rename this file to match your tracker: linear-config.md, jira-config.md, etc. -->'
+    '<!-- Populated by `opencastle init`.\n     Rename this file to match your tracker: linear-config.md, jira-config.md, etc. -->'
   content = content.replace(renameComment + '\n', '')
 
   const newName = `${tracker}-config.md`
