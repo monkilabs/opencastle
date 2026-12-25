@@ -53,11 +53,9 @@ jobs:
 
           # Find commits since last version tag
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -z "$LAST_TAG" ]; then
-            COMMITS=$(git log --oneline --format="%s")
-          else
-            COMMITS=$(git log "$LAST_TAG"..HEAD --oneline --format="%s")
-          fi
+          RANGE=${LAST_TAG:+$LAST_TAG..}HEAD
+          COMMITS=$(git log "$RANGE" --format="%s")
+          BODIES=$(git log "$RANGE" --format="%b")
 
           if [ -z "$COMMITS" ]; then
             echo "type=none" >> "$GITHUB_OUTPUT"
@@ -67,8 +65,12 @@ jobs:
           echo "Commits since $LAST_TAG:"
           echo "$COMMITS"
 
-          # Check for breaking changes
-          if grep -qiE 'BREAKING CHANGE|^[a-z]+!:' <<< "$COMMITS"; then
+          # Check for breaking changes: a `!` before the subject's colon, after the
+          # scope when there is one, or a footer. The footer counts only as
+          # Conventional Commits writes it, in capitals at the start of a line,
+          # so a sentence about breaking changes is not one.
+          if grep -qE '^[A-Za-z]+(\([^()]+\))?!:' <<< "$COMMITS" ||
+            grep -qE '^BREAKING[ -]CHANGE:' <<< "$BODIES"; then
             echo "type=major" >> "$GITHUB_OUTPUT"
           elif grep -qE '^feat(\(.+\))?:' <<< "$COMMITS"; then
             echo "type=minor" >> "$GITHUB_OUTPUT"
