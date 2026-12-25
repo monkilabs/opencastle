@@ -58,7 +58,7 @@ A lesson holds a fact. Steps you had to work out — to run, test, seed or relea
 
 1. Look for a skill that already covers it (`{{opencastle}} explain` lists them) and add to that one if there is.
 2. Otherwise create `.opencastle/skills/<name>/SKILL.md`: `name` is the directory's name, in kebab-case; `description` is one line, what it is for and then "Use when …"; the body is the steps, each with the exact command and how to tell it worked.
-3. Run `{{opencastle}} sync`, which compiles it for every assistant, and commit the skill with the compiled copies. A lesson that holds the same steps: `{{opencastle}} lesson archive <id> --into .opencastle/skills/<name>/SKILL.md`.
+3. Run `{{opencastle}} sync --yes`, which compiles it for every assistant, and commit the skill with the compiled copies. A lesson that holds the same steps: `{{opencastle}} lesson archive <id> --into .opencastle/skills/<name>/SKILL.md`.
 4. Try it: give the skill and a matching task that is safe to repeat to a sub-agent, with nothing else, and check the result yourself. Where it first goes wrong, fix the skill, sync, and try with a new sub-agent.
 
 ## When cited code has changed

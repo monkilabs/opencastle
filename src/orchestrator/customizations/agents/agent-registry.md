@@ -1,4 +1,3 @@
-````markdown
 # Agent Registry
 
 Which agent is for what, and on which tier. The Team Lead routes each task by it.
@@ -41,5 +40,3 @@ Researcher B: "Research frontend/UI aspects of [feature]"
 Researcher C: "Research CMS/content aspects of [feature]"
   Scope: <cms-dir>/, <queries-lib>/
 ```
-
-````

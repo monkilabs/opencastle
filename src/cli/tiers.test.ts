@@ -190,6 +190,8 @@ describe('every copy of the tier table agrees with the agents', () => {
       resolve(import.meta.dirname, '..', 'orchestrator', 'customizations', 'agents', 'agent-registry.md'),
       'utf8',
     )
+    // It once shipped inside a code fence, so nothing in it rendered as a table.
+    expect(registry.startsWith('# Agent Registry')).toBe(true)
     // Rows look like: | **Architect** | Premium | ... |
     const rows = new Map<string, string>()
     for (const line of registry.split('\n')) {

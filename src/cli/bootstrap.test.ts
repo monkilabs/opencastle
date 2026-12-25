@@ -66,6 +66,23 @@ describe('bootstrapCustomizations', () => {
     expect(content).not.toContain('TODO')
   })
 
+  it('does not state npm as the package manager when no lockfile says so', async () => {
+    // A team whose own CLAUDE.md said "Use pnpm, never npm" got both.
+    await writeFile(join(tempDir, 'package.json'), JSON.stringify({ name: 'acme', scripts: { test: 'vitest run' } }))
+    await bootstrapCustomizations(tempDir, {}, STACK_EMPTY)
+    const guessed = await readFile(join(tempDir, '.opencastle', 'project.instructions.md'), 'utf8')
+    expect(guessed).not.toContain('package manager `npm`')
+    expect(guessed).toContain('there is no lockfile, so the commands above assume `npm`')
+  })
+
+  it('states npm when a lockfile does', async () => {
+    await writeFile(join(tempDir, 'package.json'), JSON.stringify({ name: 'acme', scripts: { test: 'vitest run' } }))
+    await bootstrapCustomizations(tempDir, { packageManager: 'npm' }, STACK_EMPTY)
+    const known = await readFile(join(tempDir, '.opencastle', 'project.instructions.md'), 'utf8')
+    expect(known).toContain('package manager `npm`')
+    expect(known).not.toContain('there is no lockfile')
+  })
+
   // ── 2. Testing config ────────────────────────────────────────
 
   it('populates testing-config.md with test framework and config file', async () => {
