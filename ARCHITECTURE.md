@@ -707,7 +707,10 @@ defaults are held to the rules a supply-chain review would apply:
   Convex, Nx — the version the project's lockfile pins), or is the vendor's own
   remote server. [`pins.test.ts`](src/orchestrator/plugins/pins.test.ts) enforces
   it. `npm run mcp:check` confirms every pin still exists on the registry and runs
-  weekly in CI; `npm run mcp:bump` moves pins to the latest release.
+  weekly in CI; `npm run mcp:bump` moves pins to the latest release. A tool an
+  agent is given by name was read in the pinned package, and
+  [`registry.test.ts`](src/orchestrator/plugins/registry.test.ts) fails on a new
+  pin until its names are read again.
 - **Moved forward, never overwritten.** A rebuild leaves existing entries alone,
   because people tune them. Plugins record the defaults earlier releases wrote
   (`previousMcpConfigs`); an entry still byte for byte one of those is replaced on

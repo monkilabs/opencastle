@@ -16,19 +16,13 @@ export const config: PluginConfig = {
   },
   authType: 'none',
   envVars: [],
+  // The server has no tool for errors or logs itself: `nextjs_index` finds the
+  // running dev server and lists its tools (`get_errors`, `get_logs`, …), and
+  // `nextjs_call` calls one of them.
   agentToolMap: {
-    'developer': [
-      'next-devtools/get_errors', 'next-devtools/get_logs',
-      'next-devtools/get_page_metadata', 'next-devtools/get_project_metadata',
-      'next-devtools/get_server_action_by_id',
-    ],
-    'performance-expert': [
-      'next-devtools/get_errors', 'next-devtools/get_logs',
-      'next-devtools/get_page_metadata', 'next-devtools/get_project_metadata',
-    ],
-    'testing-expert': [
-      'next-devtools/get_errors', 'next-devtools/get_logs',
-    ],
+    'developer': ['next-devtools/nextjs_index', 'next-devtools/nextjs_call'],
+    'performance-expert': ['next-devtools/nextjs_index', 'next-devtools/nextjs_call'],
+    'testing-expert': ['next-devtools/nextjs_index', 'next-devtools/nextjs_call'],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#nextjs',
   officialDocs: 'https://nextjs.org/docs',

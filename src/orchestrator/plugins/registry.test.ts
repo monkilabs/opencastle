@@ -70,4 +70,56 @@ describe('the MCP tools an integration gives an agent', () => {
     // matches it hyphenated: a key with a space has no one name for its tools.
     expect(plugin.mcpServerKey).toMatch(/^[\w-]+$/)
   })
+
+  /**
+   * The tools our agents use, as read in the package each integration pins.
+   *
+   * No target reports a tool its server does not have, so a guessed name looks
+   * right for as long as nobody calls it: six of eight for Trello, and all five
+   * for Next.js, whose names are its dev server's, called through `nextjs_call`.
+   *
+   * After a new pin or a new name: `npm pack <spec>` in an empty folder, read
+   * what the server registers (do not run it), and correct the entry here.
+   * Hosted servers and those the project installs have no package to read.
+   */
+  const READ_IN_PACKAGE: Record<string, string> = {
+    '@contentful/mcp-server@1.23.2': `
+      create_content_type create_entry create_environment create_locale create_tag delete_asset delete_content_type
+      delete_entry delete_environment delete_locale get_asset get_content_type get_editor_interface get_entry
+      get_initial_context get_locale get_org get_space list_assets list_content_types list_editor_interfaces
+      list_environments list_locales list_orgs list_spaces list_tags publish_asset publish_content_type publish_entry
+      search_entries unpublish_asset unpublish_content_type unpublish_entry update_asset update_content_type
+      update_editor_interface update_entry update_locale upload_asset`,
+    '@delorenj/mcp-server-trello@1.8.1': `
+      add_card_to_list add_checklist_item add_comment create_checklist get_card get_cards_by_list_id get_lists
+      list_boards move_card update_card_details`,
+    '@masonator/coolify-mcp@3.7.0': `
+      application_logs control deploy diagnose_app diagnose_server find_issues get_application
+      get_infrastructure_overview list_applications restart_project_apps`,
+    '@sentry/mcp-server@0.42.0': `
+      analyze_issue_with_seer find_organizations find_projects get_sentry_resource search_events search_issues
+      update_issue`,
+    'next-devtools-mcp@0.4.0': 'nextjs_call nextjs_index',
+    'resend-mcp@2.24.0': `
+      cancel-email create-api-key create-broadcast create-contact create-domain create-webhook get-broadcast
+      get-contact get-domain get-email get-webhook list-api-keys list-broadcasts list-contacts list-domains list-emails
+      list-webhooks remove-api-key remove-contact remove-domain remove-webhook send-batch-emails send-broadcast
+      send-email update-contact update-domain update-email update-webhook verify-domain`,
+    'strapi-mcp@0.2.3': `
+      connect_relation create_component create_content_type create_entry delete_content_type delete_entry
+      disconnect_relation get_component_schema get_content_type_schema get_entries get_entry list_components
+      list_content_types publish_entry unpublish_entry update_component update_content_type update_entry upload_media
+      upload_media_from_path`,
+  }
+
+  it.each(plugins)('%s: a tool named alone is one its pinned package has', (_id, plugin) => {
+    const named = [...new Set(Object.values(plugin.agentToolMap ?? {}).flat())]
+      .map((t) => t.slice(t.indexOf('/') + 1))
+      .filter((t) => t !== '*')
+    const args = plugin.mcpConfig && 'args' in plugin.mcpConfig ? plugin.mcpConfig.args ?? [] : []
+    const spec = args.find((a) => /.@\d/.test(a))
+    if (!spec || named.length === 0) return
+    expect(READ_IN_PACKAGE, `${spec} is not read yet`).toHaveProperty([spec])
+    expect(named.sort()).toEqual(READ_IN_PACKAGE[spec].trim().split(/\s+/))
+  })
 })
