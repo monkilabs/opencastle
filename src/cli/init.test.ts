@@ -370,6 +370,21 @@ describe('gitignore generation', () => {
     expect(startCount).toBe(1)
   })
 
+  it('rewrites an untouched block of an earlier release without a backup', async () => {
+    await updateGitignore(tempDir)
+    const path = join(tempDir, '.gitignore')
+    const earlier = (await readFile(path, 'utf8')).replace('`opencastle sync --check`', '`npx opencastle sync --check`')
+    expect(earlier).toContain('npx opencastle')
+    await writeFile(path, earlier)
+    expect(await updateGitignore(tempDir)).toBe('updated')
+    expect(existsSync(`${path}.opencastle-backup`)).toBe(false)
+
+    // A rule someone put inside that block is still theirs.
+    await writeFile(path, earlier.replace('.env\n', '.env\nsecrets/\n'))
+    expect(await updateGitignore(tempDir)).toBe('repaired')
+    expect(await readFile(`${path}.opencastle-backup`, 'utf8')).toContain('secrets/')
+  })
+
   it('keeps the user\'s own gitignore rules when adding the block', async () => {
     await writeFile(join(tempDir, '.gitignore'), 'node_modules\ndist/\n')
     await updateGitignore(tempDir)

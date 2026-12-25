@@ -19,6 +19,7 @@ import { splitFrontmatter, parseFrontmatterString } from './adapters/frontmatter
 import { packageLaunch, isPinned } from './mcp-audit.js'
 import { disallowedBy, hostDisallowedBy, findInlineSecret, emptyPolicy, globMatch, hostOfUrl, hostAllowedBy, type EffectivePolicy } from './policy.js'
 import { LOCAL_DIRS } from './gitignore.js'
+import { fillCommand, opencastleRunner } from './runner.js'
 import { satisfies, parseVersion, compareVersions } from './version-range.js'
 import { EXTENSION_NAMESPACE, isAgentPlugin, readAgentPlugin, teamServerFor } from './agent-plugin.js'
 import {
@@ -97,6 +98,8 @@ export interface TeamServer {
 }
 
 export interface ResolvedSources {
+  /** The project compiled for; null when it is OpenCastle's content alone. */
+  projectRoot: string | null
   layers: Layer[]
   /** Keyed `kind/name`, e.g. `skills/testing-workflow`. */
   items: Map<string, ContentItem>
@@ -1094,7 +1097,7 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
     }
   }
 
-  return { layers, items, excluded, servers, blocked, policy, issues, cliVersion }
+  return { projectRoot, layers, items, excluded, servers, blocked, policy, issues, cliVersion }
 }
 
 /**
@@ -1200,8 +1203,10 @@ export function materialize(
   const root = mkdtempSync(join(tmpdir(), 'opencastle-src-'))
   try {
     const coreRoot = getOrchestratorRoot(pkgRoot)
+    const runner = opencastleRunner(resolved.projectRoot, resolved.cliVersion)
+    const shipped = (path: string): string => fillCommand(readFileSync(path, 'utf8'), runner)
     const copilot = join(coreRoot, 'copilot-instructions.md')
-    if (existsSync(copilot)) writeFileSync(join(root, 'copilot-instructions.md'), readFileSync(copilot))
+    if (existsSync(copilot)) writeFileSync(join(root, 'copilot-instructions.md'), shipped(copilot))
     for (const kind of CONTENT_KINDS) mkdirSync(join(root, CORE_DIR[kind]), { recursive: true })
 
     for (const item of resolved.items.values()) {
@@ -1210,22 +1215,25 @@ export function materialize(
       if (item.kind === 'skills') {
         if (item.plugin) {
           mkdirSync(dest, { recursive: true })
-          writeFileSync(join(dest, 'SKILL.md'), readFileSync(item.path))
+          writeFileSync(join(dest, 'SKILL.md'), shipped(item.path))
         } else {
           copyTree(item.path, dest, {
             team,
             within: item.within,
             transform: team
               ? (rel, text) => (rel === 'SKILL.md' ? normaliseTeamText('skills', item.name, text) : text.replace(/\r\n/g, '\n'))
-              : undefined,
+              : (_rel, text) => fillCommand(text, runner),
           })
         }
         continue
       }
-      const buf = readFileSync(item.path)
+      if (!team) {
+        writeFileSync(dest, shipped(item.path))
+        continue
+      }
+      const written = readFileSync(item.path, 'utf8')
       const facts = item.layer === 'project' && item.kind === 'instructions' && item.name === PROJECT_CONTEXT
-      const text = facts ? projectContextText(buf.toString('utf8')) : buf.toString('utf8')
-      writeFileSync(dest, team ? normaliseTeamText(item.kind, item.name, text) : buf)
+      writeFileSync(dest, normaliseTeamText(item.kind, item.name, facts ? projectContextText(written) : written))
     }
   } catch (err) {
     rmSync(root, { recursive: true, force: true })

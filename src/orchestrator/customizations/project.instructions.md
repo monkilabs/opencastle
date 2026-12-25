@@ -2,7 +2,7 @@
 # Project Context
 
 <!-- This file is populated by `opencastle init`.
-     Re-run `npx opencastle init` to refresh the auto-detected configuration. -->
+     Re-run `opencastle init` to refresh the auto-detected configuration. -->
 
 ## Overview
 

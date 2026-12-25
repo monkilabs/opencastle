@@ -44,9 +44,11 @@ replaces it; `exclude` in `config.json` drops one.
 
 Update these files when the project changes — a new table, route, app or
 environment. `project.instructions.md` is compiled into what every assistant
-always loads, so run `npx opencastle sync` after editing it; until then the
-assistants have the old version and `sync --check` fails. The other files are
-read when a skill needs them, as they are. A file's "Still to describe" list is what `init` could not read
+always loads, so run `opencastle sync` after editing it: the project's own copy
+when `package.json` lists one, else `npx opencastle@<version>`, with the version
+`manifest.json` names. Until then the assistants have the old version and
+`sync --check` fails. The other files are read when a skill needs them, as they
+are. A file's "Still to describe" list is what `init` could not read
 from the code; `/oc:bootstrap-customizations` (in Claude Code or Copilot Chat;
 elsewhere, ask for the bootstrap-customizations prompt by name) has an agent fill
 it in.

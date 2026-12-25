@@ -28,7 +28,7 @@ export interface BootstrapResult {
 
 /** Every written file starts with this: who wrote it and when, and that it is now the team's. */
 const HEADER =
-  `<!-- Written by \`npx opencastle init\` from the repository on ${new Date().toISOString().slice(0, 10)}. It is yours: correct it and\n` +
+  `<!-- Written by \`opencastle init\` from the repository on ${new Date().toISOString().slice(0, 10)}. It is yours: correct it and\n` +
   '     add what the code cannot say. No OpenCastle command rewrites it. -->'
 
 const code = (s: string): string => '`' + s + '`'

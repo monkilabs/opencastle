@@ -206,7 +206,13 @@ cycle is an error.
   directory shaped like `src/orchestrator/`, normalising team files on the way:
   LF line endings (so a digest is the same on every checkout), `applyTo: '**'`
   on any instruction that does not set one (so Copilot loads it too), a `name`
-  on an agent without frontmatter. OS files (`.DS_Store`, `Thumbs.db`) are
+  on an agent without frontmatter. OpenCastle's own Markdown writes its command as
+  `{{opencastle}}`, filled in here with
+  [`opencastleRunner()`](src/cli/runner.ts): the project's own copy when it
+  depends on one, else `npx -y opencastle@<the release compiling it>`, as in the
+  memory hook and the CI workflow. An upgrade therefore changes those files, and
+  the lock and `sync --check` see it. The files `init` scaffolds into
+  `.opencastle/` are never rewritten, so they name no version. OS files (`.DS_Store`, `Thumbs.db`) are
   skipped; a link to somewhere outside both the layer and the project is not
   followed, with a warning. Every adapter
   compiles from that directory, so all seven targets receive team content with

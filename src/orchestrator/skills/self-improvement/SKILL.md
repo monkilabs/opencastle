@@ -28,14 +28,14 @@ In Claude Code and VS Code, save it in your own memory as you normally do. When 
 - A lesson changes what the next agent does. Ticket status and the history of the work belong in the tracker and the pull request.
 - A correction from the user: about the code or the project, it is about the project; about how they want you to work with them, it is about the user.
 - A title, the memory's description or `--title`, is at most 140 characters and states the trap and the fix: "`pnpm build` fails without `CI=1`: set it in the build script".
-- A lesson copied from memory is category `general`, severity `medium`, and cites nothing. When your task touches one, set them in its file, and cite the code with `npx opencastle lesson verify <id> --cite <path>`.
+- A lesson copied from memory is category `general`, severity `medium`, and cites nothing. When your task touches one, set them in its file, and cite the code with `{{opencastle}} lesson verify <id> --cite <path>`.
 - To change a lesson copied from memory, edit the memory. The next promote rewrites that lesson's title and body in place and keeps its category, severity and citations.
-- A memory names one repository. For a lesson here that is about another, name that repository in its memory, run `npx opencastle promote memory`, and delete the copy it names here.
+- A memory names one repository. For a lesson here that is about another, name that repository in its memory, run `{{opencastle}} promote memory`, and delete the copy it names here.
 
 ## Record a lesson
 
 ```sh
-npx opencastle lesson --title "Short descriptive title" --category terminal --severity high \
+{{opencastle}} lesson --title "Short descriptive title" --category terminal --severity high \
   --problem "What was observed" --wrong "Failing approach" --correct "Working solution" \
   --why "Root cause" --cite src/lib/payments.ts:42
 ```
@@ -56,9 +56,9 @@ rg -i "CRON_SECRET" .opencastle/lessons/ || true
 
 A lesson holds a fact. Steps you had to work out — to run, test, seed or release something in this repository — belong in a team skill, which an agent loads when a task matches. Write it once the steps have worked, in the same change:
 
-1. Look for a skill that already covers it (`npx opencastle explain` lists them) and add to that one if there is.
+1. Look for a skill that already covers it (`{{opencastle}} explain` lists them) and add to that one if there is.
 2. Otherwise create `.opencastle/skills/<name>/SKILL.md`: `name` is the directory's name, in kebab-case; `description` is one line, what it is for and then "Use when …"; the body is the steps, each with the exact command and how to tell it worked.
-3. Run `npx opencastle sync`, which compiles it for every assistant, and commit the skill with the compiled copies. A lesson that holds the same steps: `npx opencastle lesson archive <id> --into .opencastle/skills/<name>/SKILL.md`.
+3. Run `{{opencastle}} sync`, which compiles it for every assistant, and commit the skill with the compiled copies. A lesson that holds the same steps: `{{opencastle}} lesson archive <id> --into .opencastle/skills/<name>/SKILL.md`.
 
 ## When cited code has changed
 
@@ -66,15 +66,15 @@ A lesson holds a fact. Steps you had to work out — to run, test, seed or relea
 
 | Still true? | Run |
 |-------------|-----|
-| Yes | `npx opencastle lesson verify <id>` |
-| Yes, but the code moved | `npx opencastle lesson verify <id> --cite <new/path.ts>` |
-| No longer | `npx opencastle lesson archive <id> --into <file that now covers it>` |
+| Yes | `{{opencastle}} lesson verify <id>` |
+| Yes, but the code moved | `{{opencastle}} lesson verify <id> --cite <new/path.ts>` |
+| No longer | `{{opencastle}} lesson archive <id> --into <file that now covers it>` |
 
 ## Graduate lessons
 
 Every agent pays for the lessons rule before every task, so a lesson that has proven itself belongs in the skill, `.opencastle/stack/` file or instruction file it is about, where only the agents that need it read it. Past about 2,000 tokens the rule lists only the `high` lessons and the newest, and its last line says how many it left out; `doctor` warns when the index passes the same size. When the rule leaves lessons out, graduate them now. Candidates: one that recurs, a problem two lessons describe, older than 60 days and still true, `severity: high`, or one that holds in every repository.
 
 1. Rewrite it as a rule or an example in that file, beside the rules it belongs with — a rule, not an incident report, and no new file. A lesson that holds in every repository belongs in the skill it is about in the organisation's baseline: change it there, and once the baseline version carrying it is installed here, archive it.
-2. `npx opencastle lesson archive <id> --into <that file>`, or `--into skills/<name>` for a skill the baseline gives this repository. The lesson keeps its file and moves to the index's Archived section; never delete one.
+2. `{{opencastle}} lesson archive <id> --into <that file>`, or `--into skills/<name>` for a skill the baseline gives this repository. The lesson keeps its file and moves to the index's Archived section; never delete one.
 
 Resolve two lessons that contradict each other before you merge either.

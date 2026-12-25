@@ -1,13 +1,13 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile, appendFile } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { readManifest } from './manifest.js'
 import { cliVersionOf, resolveSources } from './layers.js'
 import { resolveStack } from './stack-config.js'
 import { LOCK_REL } from './lock.js'
 import { TEAM_CONFIG_REL } from './team-config.js'
 import { c } from './prompt.js'
+import { findUp, git, opencastleRunner, packageManagerOf, repoRootOf } from './runner.js'
 import type { CliContext } from './types.js'
 
 /**
@@ -39,38 +39,6 @@ const HELP = `
     --help, -h       Show this help
 `
 
-type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun'
-
-function git(cwd: string, args: string[]): string | null {
-  try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  } catch {
-    return null
-  }
-}
-
-/**
- * The repository's root, spelled the way the project's path is.
- *
- * `--show-toplevel` follows links, so on macOS a project under `/var/…` had a
- * root under `/private/var/…`: every path compared against the project's own
- * spelling fell outside the repository, a baseline kept beside the project was
- * left out of the workflow's paths, and the CODEOWNERS found was named by a
- * path the user never typed. `--show-cdup` is the way up from the project,
- * applied to the project's own path.
- */
-function repoRootOf(projectRoot: string): string {
-  const up = git(projectRoot, ['rev-parse', '--show-cdup'])
-  return up === null ? projectRoot : resolve(projectRoot, up || '.')
-}
-
-function packageManagerOf(root: string): PackageManager {
-  if (existsSync(join(root, 'pnpm-lock.yaml'))) return 'pnpm'
-  if (existsSync(join(root, 'yarn.lock'))) return 'yarn'
-  if (existsSync(join(root, 'bun.lockb')) || existsSync(join(root, 'bun.lock'))) return 'bun'
-  return 'npm'
-}
-
 interface Plan {
   workflowPath: string
   workflow: string
@@ -78,43 +46,10 @@ interface Plan {
   pinned: boolean
 }
 
-/** The lockfile lives at the project, or — in a workspace — above it. */
-function findUp(start: string, names: string[], stop: string): string | null {
-  let dir = start
-  for (;;) {
-    if (names.some((n) => existsSync(join(dir, n)))) return dir
-    if (dir === stop) return null
-    const parent = dirname(dir)
-    if (parent === dir) return null
-    dir = parent
-  }
-}
-
 /**
  * `extraPaths`: directories outside the project the check depends on — a
  * baseline kept elsewhere in the repository, whose change must run it too.
  */
-/**
- * How to run OpenCastle in this project from a workflow or a hook. The
- * project's own copy when it has one: then every laptop and CI run the version
- * its lockfile pins, and nobody's global install decides the output. Otherwise
- * the release that compiled the project.
- */
-export function opencastleRunner(projectRoot: string, cliVersion: string, pm?: PackageManager): string {
-  let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {}
-  try {
-    pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'))
-  } catch {
-    pkg = {}
-  }
-  if (!(pkg.devDependencies?.opencastle ?? pkg.dependencies?.opencastle)) return `npx -y opencastle@${cliVersion}`
-  const manager = pm ?? (() => {
-    const root = findUp(projectRoot, ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'bun.lock'], repoRootOf(projectRoot))
-    return root ? packageManagerOf(root) : 'npm'
-  })()
-  return manager === 'pnpm' ? 'pnpm exec opencastle' : manager === 'yarn' ? 'yarn opencastle' : 'npx --no opencastle'
-}
-
 export function planCi(projectRoot: string, cliVersion: string, owners?: string, extraPaths: string[] = []): Plan {
   const repoRoot = repoRootOf(projectRoot)
   const prefix = (git(projectRoot, ['rev-parse', '--show-prefix']) ?? '').replace(/\/$/, '')
@@ -315,7 +250,7 @@ export default async function ci({ pkgRoot, args }: CliContext): Promise<void> {
     console.log(
       `  ${c.yellow('!')} ${c.dim('OpenCastle is not in devDependencies, so CI pins the version that compiled this project.')}`,
     )
-    console.log(`    ${c.dim('Add it (npm i -D opencastle) so laptops and CI run one version, then re-run with --force.')}`)
+    console.log(`    ${c.dim('Add it (npm i -D opencastle) so laptops and CI run one version, then run npx opencastle sync and this again with --force.')}`)
   }
   console.log(`  ${c.dim('Commit it; the next pull request gets the check and a summary of what it changes.')}\n`)
 }

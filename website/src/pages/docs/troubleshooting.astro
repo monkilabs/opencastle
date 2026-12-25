@@ -27,7 +27,7 @@ const sections = [
   <section class="docs-section" id="commands">
     <h3 class="section-title">Commands</h3>
     <ul class="docs-list">
-      <li><strong><code>opencastle: command not found</code>.</strong> <code>npx opencastle init</code> runs OpenCastle without installing it. Run every command the same way — <code>npx opencastle sync</code> — or install it once with <code>npm i -D opencastle</code>, which also pins the version for everyone.</li>
+      <li><strong><code>opencastle: command not found</code>.</strong> <code>npx opencastle init</code> runs OpenCastle without installing it. Run every command the same way — <code>npx opencastle sync</code> — or install it once with <code>npm i -D opencastle</code>, which also pins the version for everyone; run <code>npx opencastle sync</code> after it, so the generated files use that copy.</li>
       <li><strong><code>Unknown command</code>.</strong> <code>npx opencastle --help</code> lists the commands, and <code>npx opencastle help &lt;command&gt;</code> one command's options. A removed command says what replaced it.</li>
       <li><strong><code>unknown setting "…"</code> in <code>.opencastle/config.json</code>.</strong> A misspelled key; the message suggests the one meant. Point your editor at the <a class="docs-link" href="/schema/config.json">schema</a> with <code>"$schema"</code> to catch it as you type.</li>
     </ul>

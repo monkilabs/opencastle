@@ -135,6 +135,11 @@ Create a branch from `main` using this convention:
 - **Tests required** — new features and bug fixes should include tests (Vitest).
 - **Clean code** — prioritize readability and simplicity over cleverness.
 - **Self-documenting** — use descriptive names; comment *why*, not *what*.
+- **The command in shipped content** — in the skills, agents and prompts under
+  `src/orchestrator/`, write `{{opencastle}} sync`, not `npx opencastle sync`.
+  The compiler fills in the version the project uses. In
+  `src/orchestrator/customizations/`, which nothing fills in, write
+  `opencastle sync`.
 
 ## Project Structure
 

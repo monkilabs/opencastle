@@ -26,7 +26,7 @@ Anything the user gave with this command is context for it: what to focus on, or
 | `.opencastle/project/<tracker>-config.md` | Team and project IDs, workflow states, labels | The tracker's skill |
 | `.opencastle/agents/agent-registry.md` | Which agent is for what; research scopes | The Team Lead |
 
-`.opencastle/manifest.json` records what init detected (`repoInfo`) and the integrations installed (`stack`); `npx opencastle explain` lists the skills compiled for this project.
+`.opencastle/manifest.json` records what init detected (`repoInfo`) and the integrations installed (`stack`); `{{opencastle}} explain` lists the skills compiled for this project.
 
 ## Workflow
 
@@ -58,7 +58,7 @@ Where only a person can know the answer — a production URL, a team ID behind a
 
 ### 5. Compile
 
-Run `npx opencastle sync`. `project.instructions.md` is part of what every assistant always loads, and they get your changes only once it is compiled. The `stack/` and `project/` files are read when a skill needs them and need no sync.
+Run `{{opencastle}} sync`. `project.instructions.md` is part of what every assistant always loads, and they get your changes only once it is compiled. The `stack/` and `project/` files are read when a skill needs them and need no sync.
 
 ## Rules
 

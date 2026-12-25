@@ -124,10 +124,10 @@ replaces the one the manifest records, so leave none out.
 ## 6. Keep it honest in CI
 
 ```bash
-npm i -D opencastle && npx opencastle ci
+npm i -D opencastle && npx opencastle sync && npx opencastle ci
 ```
 
-That writes `.github/workflows/opencastle.yml`. On every pull request it runs
+`sync` points the generated files at the copy you installed. `ci` writes `.github/workflows/opencastle.yml`. On every pull request it runs
 `sync --check` — which fails when a generated file no longer matches its source,
 because someone edited it by hand or upgraded without recompiling — and adds a
 summary of what the change does to every assistant. Commit the generated config,

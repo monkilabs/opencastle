@@ -245,14 +245,18 @@ export function renderIndex(lessons: Lesson[]): string {
     '',
     // A path, not a link: the folder is created with the first lesson, and a
     // link to it led nowhere until then.
+    //
+    // The command without its version: several releases rewrite this index, and
+    // one that named its own would change it by turns. The skill has the full one.
     'Each lesson is a file in `.opencastle/lessons/`. Add one with',
-    '`npx opencastle lesson --title ... --category ... --severity ... --problem ...`',
-    '(and `--cite <path>` for the code it is about). The category is one of',
+    '`opencastle lesson --title ... --category ... --severity ... --problem ...`',
+    '(and `--cite <path>` for the code it is about), run the way the',
+    'self-improvement skill shows. The category is one of',
     // Spelled out: "--category ..." alone had agents guess, and a guess like
     // `tooling` is refused.
     `${LESSON_CATEGORIES.map((x) => `\`${x}\``).join(', ')};`,
     `the severity ${LESSON_SEVERITIES.map((x) => `\`${x}\``).join(', ').replace(/, ([^,]+)$/, ' or $1')}. Do not edit this index:`,
-    'it is rewritten from those files by every `npx opencastle sync`.',
+    'it is rewritten from those files by every `opencastle sync`.',
   ]
   if (active.length === 0) out.push('', 'No lessons yet.')
   const categories = [...new Set(active.map((l) => l.category))].sort()
