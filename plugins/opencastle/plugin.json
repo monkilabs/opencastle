@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "opencastle",
+  "version": "1.0.0",
+  "description": "Share one set of instructions, skills, agents and lessons across your team's AI assistants. This skill sets up OpenCastle in a repository and keeps it right: what to edit, how to recompile, and what to do when the CI check fails.",
+  "author": {
+    "name": "MonkiLabs",
+    "url": "https://github.com/monkilabs"
+  },
+  "homepage": "https://www.opencastle.dev/",
+  "repository": "https://github.com/monkilabs/opencastle",
+  "license": "MIT",
+  "keywords": ["instructions", "skills", "agents", "team", "memory", "lessons", "configuration", "cli"]
+}
