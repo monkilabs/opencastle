@@ -181,7 +181,10 @@ function renderProjectInstructions(facts: ProjectFacts, info: RepoInfo, stack: S
   ].filter(Boolean).join(' ')
   const language = { typescript: 'TypeScript', javascript: 'JavaScript', python: 'Python', go: 'Go' }[facts.language ?? ''] ?? facts.language
   // Go modules are not a package manager to name; nothing found is nothing said.
-  const manager = facts.packageManager && facts.packageManager !== 'go' ? `package manager ${code(facts.packageManager)}` : null
+  // `npm` without a lockfile is only what the commands below fall back to, and a
+  // team whose rule says pnpm would get two that disagree.
+  const assumedNpm = facts.packageManager === 'npm' && !info.packageManager
+  const manager = facts.packageManager && facts.packageManager !== 'go' && !assumedNpm ? `package manager ${code(facts.packageManager)}` : null
   const basics = [language, facts.nodeVersion ? `Node ${facts.nodeVersion}` : null, manager, facts.workspaces.length ? `${info.monorepo ?? 'workspaces'} monorepo` : null]
     .filter(Boolean).join(' · ')
 
@@ -197,6 +200,7 @@ function renderProjectInstructions(facts: ProjectFacts, info: RepoInfo, stack: S
   const api = apiParts.length ? `${apiParts.join(' and ')}, listed in ${code('.opencastle/stack/api-config.md')}.` : null
 
   const missing = [
+    ...(assumedNpm ? ['The package manager — there is no lockfile, so the commands above assume `npm`'] : []),
     'Architecture — how the parts fit together, and what talks to what',
     'Production URLs and environments',
     ...(facts.dirs.some((d) => !d.purpose) || facts.workspaces.some((w) => !w.purpose) ? ['What the folders without a purpose above hold'] : []),

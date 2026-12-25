@@ -58,7 +58,7 @@ Where only a person can know the answer — a production URL, a team ID behind a
 
 ### 5. Compile
 
-Run `{{opencastle}} sync`. `project.instructions.md` is part of what every assistant always loads, and they get your changes only once it is compiled. The `stack/` and `project/` files are read when a skill needs them and need no sync.
+Run `{{opencastle}} sync --yes`. `project.instructions.md` is part of what every assistant always loads, and they get your changes only once it is compiled. The `stack/` and `project/` files are read when a skill needs them and need no sync.
 
 ## Rules
 

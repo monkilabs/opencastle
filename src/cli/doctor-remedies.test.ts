@@ -44,6 +44,12 @@ describe.skipIf(!built)('doctor prescribes remedies that work', () => {
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+  it('does not call a setup committed that nobody has committed', () => {
+    const { out } = run(dir, ['doctor'])
+    expect(out).toContain('Generated config is not gitignored')
+    expect(out).not.toMatch(/config is committed/)
+  })
+
   const breakages: Array<[string, (_d: string) => void]> = [
     ['the customizations directory is gone', (d) => rmSync(join(d, '.opencastle', 'agents'), { recursive: true, force: true })],
     ['the skill matrix is gone', (d) => rmSync(join(d, '.opencastle', 'agents', 'skill-matrix.json'), { force: true })],

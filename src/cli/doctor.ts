@@ -605,7 +605,8 @@ async function checkGitignoredOutput(
   projectRoot: string,
   manifest: Manifest | null,
 ): Promise<CheckResult> {
-  const label = 'Generated config is committed'
+  // Only what it asks git: a file nobody has committed yet passes too.
+  const label = 'Generated config is not gitignored'
   if (!manifest) return { label, ok: true, warning: false };
 
   const managed = await resolveManagedPaths(manifest);

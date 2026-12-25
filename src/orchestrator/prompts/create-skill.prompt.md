@@ -71,7 +71,7 @@ description: "<What the skill is for, in third person>. Use when <situation>, <s
 
 ### Step 4: Compile the Skill
 
-1. **Run `{{opencastle}} sync`** — compiles the skill for every assistant in the project and adds it to each skill index. It reports `Compiled this project's own sources`.
+1. **Run `{{opencastle}} sync --yes`** — compiles the skill for every assistant in the project and adds it to each skill index. It reports `Compiled this project's own sources`.
 2. **Optional: load it by default** — to have an agent load the skill for every task rather than when a task matches it, add the skill name to that agent's `directSkills` array in `.opencastle/agents/skill-matrix.json` (agents are keyed by display name, e.g. `"Developer"`). Sync keeps this edit.
 3. **Commit** `.opencastle/skills/<skill-name>/` with the compiled files, so teammates get the skill on clone.
 
@@ -82,7 +82,7 @@ You wrote the skill knowing the answer, so you cannot see what it leaves out. Gi
 1. Give it the path of the new `SKILL.md` and a real task the skill should cover, and nothing else: no hints, no summary of what you learned.
 2. Check the result yourself: run the command, open the file, look at the page. The sub-agent saying it worked proves nothing.
 3. If it went wrong, find the first step where it did, and change that step of the skill. Don't explain it to the sub-agent.
-4. Run `{{opencastle}} sync` and try again with a new sub-agent, until one gets it right with the skill alone.
+4. Run `{{opencastle}} sync --yes` and try again with a new sub-agent, until one gets it right with the skill alone.
 
 Choose a task that is safe to repeat: no deploy, no message to a person, no write to production data. When every task the skill covers is unsafe to repeat, have the sub-agent write down the commands it would run, and check those. In an assistant without sub-agents, use a new session.
 
