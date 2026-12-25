@@ -109,6 +109,12 @@ export function pluginForServer(key: string): PluginConfig | undefined {
   );
 }
 
+/** The keys earlier releases wrote an integration's server under, when not the current one. */
+export function earlierServerKeys(plugin: PluginConfig): string[] {
+  const keys = (plugin.previousMcpConfigs ?? []).map((prev) => prev.mcpServerKey);
+  return [...new Set(keys)].filter((k): k is string => k !== undefined && k !== plugin.mcpServerKey);
+}
+
 /** Get all plugins in a category. */
 export function getPluginsByCategory(category: 'tech' | 'team'): PluginConfig[] {
   return Object.values(PLUGINS).filter((p) => p.category === category);

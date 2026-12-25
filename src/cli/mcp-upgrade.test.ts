@@ -144,7 +144,16 @@ describe('a server whose key changed', () => {
     const theirs = { type: 'http', url: 'https://astro.acme.example/mcp' }
     write({ 'Astro docs': theirs })
     expect((await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)).upgraded).toEqual([])
-    expect(servers()['Astro docs']).toEqual(theirs)
+    // Alone: the default beside it would be a second server for the same docs.
+    expect(servers()).toEqual({ 'Astro docs': theirs })
+  })
+
+  it('does not bring back one someone turned off', async () => {
+    const off = { type: 'http', url, enabled: false }
+    write({ 'Astro docs': off })
+    await scaffoldMcpConfig(root, '.mcp.json', withAstro, undefined, 'claude-code')
+    await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)
+    expect(servers()).toEqual({ 'Astro docs': off })
   })
 
   it('goes when the stack drops the integration, and with remove', async () => {

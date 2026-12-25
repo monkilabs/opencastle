@@ -2,7 +2,7 @@ import { resolve, dirname } from 'node:path';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { getIncludedMcpServers } from './stack-config.js';
-import { PLUGINS, pluginForServer } from '../orchestrator/plugins/index.js';
+import { PLUGINS, earlierServerKeys, pluginForServer } from '../orchestrator/plugins/index.js';
 import { UnreadableConfigError } from './types.js';
 import type { McpInput, McpServerConfig, EnvVarRequirement, PluginConfig } from '../orchestrator/plugins/types.js';
 import type { ScaffoldResult, StackConfig, RepoInfo, IdeChoice, CopyResults } from './types.js';
@@ -438,8 +438,8 @@ export function upgradeGeneratedServers(
     const key = plugin.mcpServerKey;
     if (!key || !plugin.mcpConfig || !included.has(key)) continue;
     const current = entryFor(serverFor(plugin, ide), ide);
-    for (const { mcpServerKey: old } of plugin.previousMcpConfigs ?? []) {
-      if (!old || old === key || !(old in existingServers)) continue;
+    for (const old of earlierServerKeys(plugin)) {
+      if (!(old in existingServers)) continue;
       if (!generatedShapes(plugin, ide).has(canonical(existingServers[old]))) continue;
       delete existingServers[old];
       if (!(key in existingServers)) existingServers[key] = current;
@@ -624,6 +624,11 @@ export async function scaffoldMcpConfig(
     let added = 0;
     if (newServers) {
       for (const [key, value] of Object.entries(newServers)) {
+        // One still under a key the server had before is that server: moved by
+        // `upgradeGeneratedServers`, or changed by someone and theirs to keep.
+        // The default beside it would turn back on a server they turned off.
+        const owner = pluginForServer(key);
+        if (owner && earlierServerKeys(owner).some((old) => old in existingServers)) continue;
         if (!(key in existingServers)) {
           existingServers[key] = value;
           added++;
