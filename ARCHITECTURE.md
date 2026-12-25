@@ -705,7 +705,13 @@ defaults are held to the rules a supply-chain review would apply:
 - **Moved forward, never overwritten.** A rebuild leaves existing entries alone,
   because people tune them. Plugins record the defaults earlier releases wrote
   (`previousMcpConfigs`); an entry still byte for byte one of those is replaced on
-  `sync` and named in its output. An edited entry stays the user's.
+  `sync` and named in its output. An edited entry stays the user's. A server whose
+  key changed moves to its new key by the same rule.
+- **Named the way VS Code looks them up.** An agent's `tools` line lists a plugin's
+  tools as `<server>/<tool>` or `<server>/*`, the server in lower case. VS Code drops
+  a name it does not know without an error, and reads a bare one as its own tool
+  (`execute` is the terminal), so
+  [`registry.test.ts`](src/orchestrator/plugins/registry.test.ts) checks every plugin.
 - **Audited.** `doctor` and the status command read every target's MCP config,
   including servers the user added ([`mcp-audit.ts`](src/cli/mcp-audit.ts)): an
   unpinned package warns (fails, when the team's policy sets `requirePinned`); a

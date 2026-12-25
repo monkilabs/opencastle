@@ -280,13 +280,13 @@ describe('stack-config: getAgentToolInjections', () => {
 
     const teamLeadTools = injections.get('team-lead')
     expect(teamLeadTools).toBeDefined()
-    expect(teamLeadTools).toContain('Notion/notion-search')
-    expect(teamLeadTools).toContain('Notion/notion-query-data-sources')
+    expect(teamLeadTools).toContain('notion/notion-search')
+    expect(teamLeadTools).toContain('notion/notion-query-data-sources')
 
     const architectTools = injections.get('architect')
     expect(architectTools).toBeDefined()
-    expect(architectTools).toContain('Notion/notion-create-pages')
-    expect(architectTools).toContain('Notion/notion-update-page')
+    expect(architectTools).toContain('notion/notion-create-pages')
+    expect(architectTools).toContain('notion/notion-update-page')
   })
 })
 
@@ -506,6 +506,27 @@ describe('VS Code adapter install', () => {
       'utf8'
     )
     expect(teamLead).toContain("'linear/*'")
+  })
+
+  it('gives an agent Cloudflare’s own tools, not VS Code’s terminal and search', async () => {
+    // Cloudflare's server names its tools `search` and `execute`, which are also
+    // VS Code's names for the built-in search and terminal tools.
+    const adapter = await IDE_ADAPTERS['vscode']()
+    await adapter.install(PKG_ROOT, tempDir, { ides: ['vscode'], techTools: ['cloudflare'], teamTools: [] }, EMPTY_REPO_INFO)
+
+    const toolsOf = async (dir: string, agent: string): Promise<string[]> => {
+      const text = await readFile(join(dir, `${agent}.agent.md`), 'utf8')
+      return [...(/^tools: \[(.*)\]$/m.exec(text)?.[1] ?? '').matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1])
+    }
+    for (const agent of ['developer', 'devops-expert']) {
+      const shipped = await toolsOf(join(PKG_ROOT, 'src', 'orchestrator', 'agents'), agent)
+      const compiled = await toolsOf(join(tempDir, '.github', 'agents'), agent)
+      expect(compiled).toEqual([...shipped, 'cloudflare/*'])
+      expect(compiled).not.toContain('execute')
+    }
+    // The key the tools are named after is the one the server is written under.
+    const mcpConfig = await readJson<{ servers: Record<string, unknown> }>(join(tempDir, '.vscode', 'mcp.json'))
+    expect(Object.keys(mcpConfig.servers)).toEqual(['Cloudflare'])
   })
 
   it('does NOT inject tools when no plugins selected', async () => {

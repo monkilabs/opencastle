@@ -72,7 +72,8 @@ describe('shipped MCP defaults', () => {
     const offenders: string[] = []
     for (const plugin of withMcp) {
       for (const prev of plugin.previousMcpConfigs ?? []) {
-        if (JSON.stringify(prev.mcpConfig) === JSON.stringify(plugin.mcpConfig)) offenders.push(plugin.id)
+        const renamed = prev.mcpServerKey !== undefined && prev.mcpServerKey !== plugin.mcpServerKey
+        if (!renamed && JSON.stringify(prev.mcpConfig) === JSON.stringify(plugin.mcpConfig)) offenders.push(plugin.id)
       }
     }
     expect(offenders).toEqual([])

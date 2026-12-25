@@ -442,6 +442,19 @@ describe('what review found, kept fixed', () => {
     expect(r.blocked.get('acme-docs')).toBe('not on the MCP allowlist of project')
   })
 
+  it('still allows an integration server by the key an earlier release gave it', () => {
+    const astro: StackConfig = { ides: ['claude-code'], techTools: ['astro'], teamTools: [] }
+    write(project, { '.opencastle/config.json': '{ "policy": { "mcp": { "allow": ["Astro docs"] } } }' })
+    const r = resolveHere(astro)
+    expect(r.blocked.has('astro-docs')).toBe(false)
+    expect(r.issues).toEqual([
+      expect.objectContaining({ level: 'warning', message: 'allows MCP server "Astro docs", which is called "astro-docs" now', fix: 'write "astro-docs"' }),
+    ])
+
+    write(project, { '.opencastle/config.json': '{ "policy": { "mcp": { "allow": ["Linear"] } } }' })
+    expect(resolveHere(astro).blocked.get('astro-docs')).toBe('not on the MCP allowlist of project')
+  })
+
   it('passes editor variables through, and does not list them as environment variables', () => {
     write(project, {
       '.opencastle/config.json': JSON.stringify({

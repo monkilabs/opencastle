@@ -26,7 +26,10 @@ export interface PluginConfig {
   /** Skill directory name (matches the old skills/ dirname). null if no skill. */
   skillName: string | null;
 
-  /** MCP server key used in the generated MCP config. Omit if no MCP server. */
+  /**
+   * MCP server key used in the generated MCP config, with no spaces. Omit if no
+   * MCP server. To rename one, record the old key in `previousMcpConfigs`.
+   */
   mcpServerKey?: string;
 
   /** Raw MCP server config (required when mcpServerKey is set) */
@@ -38,8 +41,13 @@ export interface PluginConfig {
   /** Required environment variables for this plugin */
   envVars: EnvVarRequirement[];
 
-  /** Tools to inject into specific agent definitions when this plugin is selected.
-   * Key = agent name (e.g. 'content-engineer'), Value = tool names to append. */
+  /**
+   * Tools to inject into specific VS Code agents when this plugin is selected.
+   * Key = agent name (e.g. 'content-engineer'), Value = tool names to append:
+   * `<server>/<tool>`, or `<server>/*` for all of them, where `<server>` is
+   * `mcpServerKey` in lower case. VS Code compares the lower-case name exactly,
+   * and drops a tool it cannot find without an error.
+   */
   agentToolMap?: Record<string, string[]>;
 
   /** URL to setup guide on opencastle.dev (null if none) */
@@ -85,6 +93,8 @@ export interface PluginConfig {
 }
 
 export interface PreviousMcpConfig {
+  /** The key that release wrote it under, when it is not the current `mcpServerKey`. */
+  mcpServerKey?: string;
   mcpConfig: McpServerConfig;
   /**
    * The env vars that release injected, written out even when they match the

@@ -16,11 +16,14 @@ export const config: PluginConfig = {
   },
   authType: 'none',
   envVars: [],
+  // The whole server: `nx mcp` hides `nx_workspace` and its like by default, so
+  // the names listed here were tools it did not offer. It only reads the
+  // workspace; the one tool that acts is for a fix Nx Cloud proposed.
   agentToolMap: {
-    'architect': ['nx-mcp-server/nx_workspace', 'nx-mcp-server/nx_project_details', 'nx-mcp-server/nx_visualize_graph'],
-    'developer': ['nx-mcp-server/nx_project_details', 'nx-mcp-server/nx_workspace', 'nx-mcp-server/nx_generators'],
-    'devops-expert': ['nx-mcp-server/nx_project_details', 'nx-mcp-server/nx_workspace', 'nx-mcp-server/nx_workspace_path'],
-    'performance-expert': ['nx-mcp-server/nx_project_details', 'nx-mcp-server/nx_workspace'],
+    'architect': ['nx/*'],
+    'developer': ['nx/*'],
+    'devops-expert': ['nx/*'],
+    'performance-expert': ['nx/*'],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#nx',
   officialDocs: 'https://nx.dev/getting-started/intro',

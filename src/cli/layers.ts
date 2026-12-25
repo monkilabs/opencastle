@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { join, resolve, relative, dirname, isAbsolute, sep } from 'node:path'
 import { tmpdir } from 'node:os'
-import { PLUGINS } from '../orchestrator/plugins/index.js'
+import { PLUGINS, pluginForServer } from '../orchestrator/plugins/index.js'
 import { getOrchestratorRoot, getPluginsRoot } from './copy.js'
 import { getExcludedSkills, getExcludedAgents, getIncludedPluginIds, getIncludedMcpServers, getRequiredMcpEnvVars, getExcludedCoreSkills } from './stack-config.js'
 import { splitFrontmatter, parseFrontmatterString } from './adapters/frontmatter.js'
@@ -868,7 +868,20 @@ export function resolveSources(opts: ResolveOptions): ResolvedSources {
           })
         }
       }
-      policy.allowLists.push({ by: layer.id, where, patterns: p.mcp.allow })
+      // A list written before an integration's server was renamed still allows it.
+      const patterns = [...p.mcp.allow]
+      for (const pattern of p.mcp.allow) {
+        const now = pluginForServer(pattern)?.mcpServerKey
+        if (!now || now === pattern) continue
+        patterns.push(now)
+        issues.push({
+          level: 'warning',
+          where,
+          message: `allows MCP server "${pattern}", which is called "${now}" now`,
+          fix: `write "${now}"`,
+        })
+      }
+      policy.allowLists.push({ by: layer.id, where, patterns })
     }
     if (p.mcp?.remoteHosts) policy.hostLists.push({ by: layer.id, where, patterns: p.mcp.remoteHosts })
     if (p.mcp?.requirePinned === true) policy.requirePinned ??= layer.id

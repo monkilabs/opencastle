@@ -15,26 +15,27 @@ export const config: PluginConfig = {
   },
   authType: 'oauth',
   envVars: [],
+  // By name, not `stripe/*`: that would add the tools that move money
+  // (`send_money`, `transfer_money`) and let the read-only agents write.
   agentToolMap: {
     'developer': [
-      'create_customer', 'list_customers', 'create_product', 'create_price',
-      'list_products', 'list_prices', 'create_payment_link',
-      'create_checkout_session', 'create_invoice', 'create_invoice_item',
-      'finalize_invoice', 'list_invoices', 'create_refund',
-      'list_payment_intents', 'search_stripe_documentation',
+      'stripe/stripe_api_search', 'stripe/stripe_api_details',
+      'stripe/stripe_api_read', 'stripe/stripe_api_write',
+      'stripe/search_stripe_documentation',
     ],
     'data-engineer': [
-      'list_customers', 'list_products', 'list_prices',
-      'list_invoices', 'list_subscriptions', 'list_payment_intents',
-      'search_stripe_resources', 'fetch_stripe_resources',
+      'stripe/stripe_api_search', 'stripe/stripe_api_details',
+      'stripe/stripe_api_read',
     ],
     'security-expert': [
-      'get_stripe_account_info', 'retrieve_balance',
-      'list_disputes', 'search_stripe_documentation',
+      'stripe/get_stripe_account_info', 'stripe/stripe_api_search',
+      'stripe/stripe_api_details', 'stripe/stripe_api_read',
+      'stripe/search_stripe_documentation',
     ],
     'devops-expert': [
-      'get_stripe_account_info', 'retrieve_balance',
-      'search_stripe_documentation',
+      'stripe/get_stripe_account_info', 'stripe/stripe_api_search',
+      'stripe/stripe_api_details', 'stripe/stripe_api_read',
+      'stripe/search_stripe_documentation',
     ],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#stripe',

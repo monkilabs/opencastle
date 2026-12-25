@@ -14,7 +14,7 @@ import { auditMcpConfig, describeFindingUnder, remedyFor, isFailure, type TeamAu
 import { resolveSources, materialize, hasErrors, cliVersionOf, type CompileSource } from './layers.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { buildLock, serializeLock, LOCK_REL, priorTeam, priorIntegrations } from './lock.js'
-import { PLUGINS } from '../orchestrator/plugins/index.js'
+import { pluginForServer } from '../orchestrator/plugins/index.js'
 import { gitignoreNeedsRebuild } from './gitignore.js'
 import {
   carriesLegacyBody,
@@ -87,10 +87,7 @@ export interface CheckReport {
 
 /** The plugin ids behind server keys, for an `opencastle add` line. */
 function pluginIds(servers: string[]): string[] {
-  const ids = Object.values(PLUGINS)
-    .filter((p) => p.mcpServerKey && servers.includes(p.mcpServerKey))
-    .map((p) => p.id)
-  return [...new Set(ids)]
+  return [...new Set(servers.flatMap((key) => pluginForServer(key)?.id ?? []))]
 }
 
 /** Every file under a directory, relative to it, sorted for stable output. */

@@ -17,11 +17,11 @@ export const config: PluginConfig = {
   envVars: [],
   agentToolMap: {
     'team-lead': [
-      'Jira/searchJiraIssuesUsingJql', 'Jira/getJiraIssue', 'Jira/createJiraIssue',
-      'Jira/addCommentToJiraIssue', 'Jira/getJiraProjectIssueTypesMetadata',
-      'Jira/getJiraIssueTypeMetaWithFields', 'Jira/search',
-      'Jira/getConfluencePage', 'Jira/searchConfluenceUsingCql',
-      'Jira/getAccessibleAtlassianResources',
+      'jira/searchJiraIssuesUsingJql', 'jira/getJiraIssue', 'jira/createJiraIssue',
+      'jira/addCommentToJiraIssue', 'jira/getJiraProjectIssueTypesMetadata',
+      'jira/getJiraIssueTypeMetaWithFields', 'jira/search',
+      'jira/getConfluencePage', 'jira/searchConfluenceUsingCql',
+      'jira/getAccessibleAtlassianResources',
     ],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#jira',

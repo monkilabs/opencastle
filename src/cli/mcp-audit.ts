@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
-import { PLUGINS } from '../orchestrator/plugins/index.js'
+import { pluginForServer } from '../orchestrator/plugins/index.js'
 import { getMcpConfigRelPath, upgradeGeneratedServers, canonicalJson, isOurEntry } from './mcp.js'
 import { parseMcpConfigText } from './mcp-file.js'
 import type { IdeChoice } from './types.js'
@@ -301,11 +301,6 @@ export function auditMcpConfig(
   /** Integration servers the last compile gave the project, from the lock; null with no lock. */
   given?: ReadonlySet<string> | null,
 ): McpAudit {
-  const pluginByKey = new Map(
-    Object.values(PLUGINS)
-      .filter((p) => p.mcpServerKey)
-      .map((p) => [p.mcpServerKey as string, p.id]),
-  )
   const audit: McpAudit = {
     findings: [],
     outdated: [],
@@ -318,7 +313,11 @@ export function auditMcpConfig(
   const present = new Set<string>()
   for (const [server, entry] of serverEntries(config)) {
     present.add(server)
-    let plugin = pluginByKey.get(server)
+    // An entry still under a key an earlier release used is the integration's
+    // too: `sync` moves it to the current key, or removes it with the integration.
+    const owner = pluginForServer(server)
+    const ownKey = owner?.mcpServerKey ?? server
+    let plugin = owner?.id
     const teamWhere = team?.definedIn[server]
     let sync: SyncEffect = 'keeps'
     let removal: McpFinding['removal']
@@ -340,7 +339,7 @@ export function auditMcpConfig(
       // wrote under the integration's name stays theirs, and saying `sync`
       // removes it kept `sync --check` red over a file `sync` will rightly
       // never change.
-      if (included && !included.has(server)) {
+      if (included && !included.has(ownKey)) {
         if (isOurEntry(server, entry, ide, given)) {
           sync = 'removes'
           removal = 'stack'
@@ -350,7 +349,7 @@ export function auditMcpConfig(
           // that would not write a server the stack leaves out.
           plugin = undefined
         }
-      } else if (upgradeGeneratedServers({ [server]: structuredClone(entry) }, ide, new Set([server])).length > 0) {
+      } else if (upgradeGeneratedServers({ [server]: structuredClone(entry) }, ide, new Set([ownKey])).length > 0) {
         sync = 'replaces'
       }
     }

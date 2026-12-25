@@ -19,8 +19,8 @@ export const config: PluginConfig = {
   authType: 'oauth',
   envVars: [],
   agentToolMap: {
-    'team-lead': ['GitLab/*'],
-    'devops-expert': ['GitLab/*'],
+    'team-lead': ['gitlab/*'],
+    'devops-expert': ['gitlab/*'],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#gitlab',
   officialDocs: 'https://docs.gitlab.com/user/model_context_protocol/mcp_server/',
