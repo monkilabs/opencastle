@@ -7,7 +7,7 @@ description: "Next.js App Router conventions, server and client components, data
 
 Check the `next` version in `package.json` first: caching and the request-interception file changed in 15 and 16.
 
-The integration configures `next-devtools-mcp` (MCP server `next-devtools`). With the dev server running it reports build and runtime errors, logs, and route and page metadata — read those before guessing at a failure.
+The integration configures `next-devtools-mcp` (MCP server `next-devtools`). With a Next.js 16+ dev server running it reports build and runtime errors, logs, and route and page metadata — read those before guessing at a failure: `nextjs_index` finds the server and lists its tools, `nextjs_call` calls one by its `port` and `toolName` (`get_errors`, `get_logs`, `get_page_metadata`).
 
 ### Critical rule
 

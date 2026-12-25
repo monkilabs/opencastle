@@ -288,6 +288,8 @@ describe('bootstrapCustomizations', () => {
     )
     expect(content).toContain('# Linear Configuration')
     expect(content).not.toContain('# Task Tracker Configuration')
+    // The template's note to rename it, which has now been done.
+    expect(content).not.toContain('Rename this file')
     expect(result.renamed.some(r => r.includes('linear-config.md'))).toBe(true)
   })
 

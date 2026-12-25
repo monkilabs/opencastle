@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { parse as yamlParse } from 'yaml'
 
 /**
@@ -225,6 +225,78 @@ describe('the version a release takes', () => {
   it('keeps to the tags when npm lists an older version', () => {
     // npm takes minutes to list a version it has accepted.
     expect(release('0.35.3', 'v0.38.2', 'patch', '0.38.1')).toBe('v0.38.3')
+  })
+})
+
+/**
+ * How far a merge moves the version, from the step that decides it, run for
+ * real over real commits, bodies and all.
+ */
+describe('how far a release moves the version', () => {
+  let root = ''
+  let work = ''
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'oc-bump-'))
+    work = join(root, 'work')
+    gitIn(root, 'init', '-q', '--bare', '-b', 'main', join(root, 'origin.git'))
+    gitIn(root, 'init', '-q', '-b', 'main', work)
+    gitIn(work, 'remote', 'add', 'origin', join(root, 'origin.git'))
+    commit('feat!: what the last release already holds\n\nBREAKING CHANGE: released before.')
+    gitIn(work, 'tag', 'v1.0.0')
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  function commit(message: string): void {
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-F', '-'], {
+      cwd: work,
+      env: { ...process.env, ...cleanGitEnv },
+      input: message,
+    })
+  }
+
+  function bump(...messages: string[]): string {
+    messages.forEach(commit)
+    gitIn(work, 'push', '-q', 'origin', 'main')
+    return runStep(stepScript('Determine version bump'), work, { GITHUB_SHA: gitIn(work, 'rev-parse', 'HEAD') }).type
+  }
+
+  it.each([
+    ['a breaking type', 'feat!: drop the old flags'],
+    ['a breaking type with a scope', 'feat(cli)!: drop the old flags'],
+    ['a scope with punctuation', 'fix(mcp/vs-code, cursor)!: rename the servers'],
+    ['a footer', 'feat(cli): one flag for targets\n\nThe three old ones did the same thing.\n\nBREAKING CHANGE: --ide is gone; pass --ides.\n\nCo-Authored-By: A <a@example.com>'],
+    ['a footer under another', 'fix: read the config once\n\nIt was read per target.\n\nRefs: #12\nBREAKING-CHANGE: a config that does not parse stops the run.'],
+    ["a squashed commit's footer", 'feat(cli): one flag for targets (#12)\n\n* feat(cli): one flag for targets\n\nBREAKING CHANGE: --ide is gone; pass --ides.\n\n* docs: the flag'],
+    // GitHub lists the commits of a squashed pull request in the body, each
+    // under `* `, and only the title is left as the subject.
+    ["a squashed commit's `!`", 'feat(cli): one flag for targets (#12)\n\n* feat(cli)!: one flag for targets\n\nThe three old ones did the same thing.\n\n* docs: the flag'],
+    ["the `!` of the last commit squashed", 'fix: read the config once (#12)\n\n* fix: read the config once\n\n* refactor!: drop the per-target reader'],
+    // git reads both lines as the subject, so `%b` does not have the footer.
+    ['a footer with no blank line above it', 'fix: read the config once\nBREAKING CHANGE: a config that does not parse stops the run.'],
+  ])('to a major for %s', (_what, message) => {
+    expect(bump('fix: something small', message, 'docs: a page')).toBe('major')
+  })
+
+  it.each([
+    ['in a sentence', 'fix: count footers\n\nA body with a BREAKING CHANGE: footer now counts, and one\nthat only says breaking change: does not.'],
+    ['where a line wraps', 'fix: count footers\n\nThe release did not look for a\nBREAKING CHANGE in the body.'],
+    ['in lower case', 'fix: a warning\n\nbreaking change: is not how the footer is written.'],
+    ['quoted or listed', 'docs: the footer\n\n`BREAKING CHANGE:` starts it.\n- BREAKING CHANGE: goes last\n    BREAKING CHANGE: as an example'],
+    ['in the subject', 'fix: the breaking change notice wraps'],
+    ['as an exclamation', 'fix: stop saying done!: it was not'],
+    ['as an exclamation in a list', 'fix: the messages (#12)\n\n* fix: the messages\n\n* stop saying done!: it was not'],
+    ['of a type someone writes about', 'docs: the release rule\n\nfeat!: releases a major.\n- feat!: does too\n  * fix(cli)!: and this'],
+  ])('not to a major for the words %s', (_what, message) => {
+    expect(bump(message)).toBe('patch')
+  })
+
+  it('to a minor for a feature, and a patch for the rest', () => {
+    expect(bump('fix: a', 'docs(site): b')).toBe('patch')
+    expect(bump('feat(cli): c', 'fix: d')).toBe('minor')
+  })
+
+  it('not at all when nothing was merged since the last release', () => {
+    expect(bump()).toBe('none')
   })
 })
 

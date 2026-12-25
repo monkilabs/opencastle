@@ -7,10 +7,11 @@ tool quirk, a convention written down nowhere else. **Read this before you
 start work**, then open the lessons that match your task.
 
 Each lesson is a file in `.opencastle/lessons/`. Add one with
-`npx opencastle lesson --title ... --category ... --severity ... --problem ...`
-(and `--cite <path>` for the code it is about). The category is one of
+`opencastle lesson --title ... --category ... --severity ... --problem ...`
+(and `--cite <path>` for the code it is about), run the way the
+self-improvement skill shows. The category is one of
 `task-management`, `jira`, `mcp-tools`, `codebase-tool`, `terminal`, `framework`, `cms`, `database`, `git`, `deployment`, `browser-testing`, `general`;
 the severity `high`, `medium` or `low`. Do not edit this index:
-it is rewritten from those files by every `npx opencastle sync`.
+it is rewritten from those files by every `opencastle sync`.
 
 No lessons yet.

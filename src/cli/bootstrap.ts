@@ -28,7 +28,7 @@ export interface BootstrapResult {
 
 /** Every written file starts with this: who wrote it and when, and that it is now the team's. */
 const HEADER =
-  `<!-- Written by \`npx opencastle init\` from the repository on ${new Date().toISOString().slice(0, 10)}. It is yours: correct it and\n` +
+  `<!-- Written by \`opencastle init\` from the repository on ${new Date().toISOString().slice(0, 10)}. It is yours: correct it and\n` +
   '     add what the code cannot say. No OpenCastle command rewrites it. -->'
 
 const code = (s: string): string => '`' + s + '`'
@@ -433,7 +433,7 @@ async function handleTrackerConfig(
   content = content.replace('# Task Tracker Configuration', `# ${displayed} Configuration`)
 
   const renameComment =
-    '<!-- Populated by `npx opencastle init`.\n     Rename this file to match your tracker: linear-config.md, jira-config.md, etc. -->'
+    '<!-- Populated by `opencastle init`.\n     Rename this file to match your tracker: linear-config.md, jira-config.md, etc. -->'
   content = content.replace(renameComment + '\n', '')
 
   const newName = `${tracker}-config.md`

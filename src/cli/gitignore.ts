@@ -79,11 +79,14 @@ const LOCAL_ONLY = [
 // the only surviving copy of something the user wrote. Ignoring it hid it from
 // `git status`, which left it one `git clean -xdf` from gone.
 
+/** Lines earlier releases wrote in the block and this one words differently. */
+const EARLIER_LINES = ['# working rules on clone and `npx opencastle sync --check` can verify it in CI.']
+
 function buildBlock(): string {
   return [
     START_MARKER,
     '# Generated assistant config is committed on purpose, so teammates get',
-    '# working rules on clone and `npx opencastle sync --check` can verify it in CI.',
+    '# working rules on clone and `opencastle sync --check` can verify it in CI.',
     '# Only local artefacts are ignored.',
     ...LOCAL_ONLY,
     END_MARKER,
@@ -486,15 +489,16 @@ export async function updateGitignore(
 
   // A backup whenever we take away a line that is not ours to take.
   //
-  // "Ours" is a marker line or a line of the block we write — asked directly,
-  // not inferred from how many lines went. Counting them was a first-case-only
-  // assumption: it compared against the *current* block's length, and every
-  // release before 0.36 wrote a shorter one. Upgrading such a project therefore
-  // removed fewer lines than today's block has, the test said "nothing unusual",
-  // and a rule the user had put inside that block went silently, with no backup
-  // — which is precisely the failure this file's own header calls unacceptable,
-  // because a dropped ignore rule is a committed secret.
-  const ownLines = new Set(block.split('\n'))
+  // "Ours" is a marker line or a line of the block we write, now or in an
+  // earlier release — asked directly, not inferred from how many lines went.
+  // Counting them was a first-case-only assumption: it compared against the
+  // *current* block's length, and every release before 0.36 wrote a shorter one.
+  // Upgrading such a project therefore removed fewer lines than today's block
+  // has, the test said "nothing unusual", and a rule the user had put inside that
+  // block went silently, with no backup — which is precisely the failure this
+  // file's own header calls unacceptable, because a dropped ignore rule is a
+  // committed secret.
+  const ownLines = new Set([...block.split('\n'), ...EARLIER_LINES.map(asBytes)])
   const taken = removedLines(existing, residue).filter(
     (line) => !ownLines.has(line) && !line.startsWith(START_MARKER) && !line.startsWith(END_MARKER),
   )

@@ -17,21 +17,21 @@ For project-specific board IDs and list IDs, see `.opencastle/project/trello-con
 
 ## Available MCP Tools (quick)
 
-- `get_boards`, `get_lists`, `get_cards_by_list_id`, `get_card_details` — read-only board/list/card tools
-- `create_card`, `update_card`, `add_checklist_to_card`, `add_comment_to_card` — create/update tools (ensure proper auth)
+- `list_boards`, `get_lists`, `get_cards_by_list_id`, `get_card` — read-only board/list/card tools
+- `add_card_to_list`, `update_card_details`, `move_card`, `create_checklist`, `add_checklist_item`, `add_comment` — create/update tools (ensure proper auth)
 
 ### Example Invocations
 
 ```json
-// trello/create_card
-{ "listId": "abc123", "name": "[Feature] Add search", "desc": "Acceptance: returns results within 200ms", "labels": ["feature"] }
+// trello/add_card_to_list  — labels are label IDs
+{ "listId": "abc123", "name": "[Feature] Add search", "description": "Acceptance: returns results within 200ms", "labels": ["label789"] }
 // → { "id": "card456", "url": "https://trello.com/c/card456", "name": "[Feature] Add search" }
 
-// trello/update_card  — move card to In Progress
+// trello/move_card  — move card to In Progress
 { "cardId": "card456", "listId": "inprogress789" }
 // → { "id": "card456", "idList": "inprogress789" }
 
-// trello/add_comment_to_card
+// trello/add_comment
 { "cardId": "card456", "text": "Blocked: waiting for API schema approval" }
 // → { "id": "comment999", "data": { "text": "Blocked: ..." } }
 ```
@@ -74,6 +74,6 @@ After each create/update, verify the returned card ID and URL before proceeding.
 
 At the start of each work session:
 
-1. `get_boards` — confirm the right board is active
+1. `list_boards` — confirm the right board is active
 2. `get_lists` — identify current list structure
 3. `get_cards_by_list_id` for **In Progress** — resume work on relevant cards, updating checklists and moving to next list when done

@@ -15,9 +15,11 @@ export const config: PluginConfig = {
   },
   authType: 'oauth',
   envVars: [],
+  // By name, not `expo/*`: that would add tools that start paid builds, submit
+  // them and answer store reviews.
   agentToolMap: {
-    'developer': ['search_documentation', 'read_documentation', 'add_library'],
-    'testing-expert': ['automation_take_screenshot', 'automation_tap', 'automation_find_view'],
+    'developer': ['expo/search_documentation', 'expo/read_documentation'],
+    'testing-expert': ['expo/automation_take_screenshot', 'expo/automation_tap', 'expo/automation_find_view'],
   },
   docsUrl: null,
   officialDocs: 'https://docs.expo.dev/',

@@ -20,9 +20,17 @@ export const config: PluginConfig = {
     { name: 'COOLIFY_ACCESS_TOKEN', hint: 'Generate in Coolify Settings → API' },
     { name: 'COOLIFY_BASE_URL', hint: 'Your Coolify instance URL (e.g. https://coolify.example.com)' },
   ],
+  // By name, not `coolify/*`: that would add `stop_all_apps` and `private_keys`.
   agentToolMap: {
-    'developer': ['list_applications', 'get_application', 'application_logs', 'deploy'],
-    'devops-expert': ['get_infrastructure_overview', 'diagnose_app', 'diagnose_server', 'find_issues', 'control', 'deploy', 'restart_project_apps'],
+    'developer': [
+      'coolify/list_applications', 'coolify/get_application',
+      'coolify/application_logs', 'coolify/deploy',
+    ],
+    'devops-expert': [
+      'coolify/get_infrastructure_overview', 'coolify/diagnose_app',
+      'coolify/diagnose_server', 'coolify/find_issues', 'coolify/control',
+      'coolify/deploy', 'coolify/restart_project_apps',
+    ],
   },
   docsUrl: null,
   officialDocs: 'https://coolify.io/docs',

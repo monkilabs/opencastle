@@ -19,10 +19,22 @@ export const config: PluginConfig = {
   envVars: [
     { name: 'SENTRY_ACCESS_TOKEN', hint: 'Create at Settings \u2192 Auth Tokens in sentry.io' },
   ],
+  // By name, not `sentry/*`: that would add `execute_sentry_tool`, which runs
+  // any of the server's other tools, deletes included.
   agentToolMap: {
-    'developer': ['search_errors', 'get_issue_details', 'search_issues', 'create_sentry_issue'],
-    'devops-expert': ['list_projects', 'get_project_stats', 'search_errors'],
-    'security-expert': ['search_errors', 'get_issue_details', 'list_projects'],
+    'developer': [
+      'sentry/find_organizations', 'sentry/find_projects', 'sentry/search_issues',
+      'sentry/search_events', 'sentry/get_sentry_resource',
+      'sentry/analyze_issue_with_seer', 'sentry/update_issue',
+    ],
+    'devops-expert': [
+      'sentry/find_organizations', 'sentry/find_projects', 'sentry/search_issues',
+      'sentry/search_events',
+    ],
+    'security-expert': [
+      'sentry/find_organizations', 'sentry/find_projects', 'sentry/search_issues',
+      'sentry/search_events', 'sentry/get_sentry_resource',
+    ],
   },
   docsUrl: null,
   officialDocs: 'https://docs.sentry.io/',

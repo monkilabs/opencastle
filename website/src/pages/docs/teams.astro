@@ -114,7 +114,7 @@ const syncOutput = `$ npx opencastle sync
   …
   ✓ Rebuilt MCP config
   ✓ Wrote the team's MCP server(s) as defined: acme-db, acme-flags, internal-docs
-  - Removed 1 MCP server(s) the team's layers retired or its policy does not allow: Slack
+  - Removed 1 MCP server(s) the team's layers retired or replaced, or its policy does not allow: Slack
   ✓ Compiled @acme/opencastle-baseline 1.5.0 and this project's own sources (5 items)
   ✓ Updated .opencastle/lock.json (npx opencastle review explains the change)
   - Left out 1 MCP server(s):
@@ -495,7 +495,7 @@ $ npx opencastle baseline check opencastle-baseline
           <ol class="steps">
             <li><strong>Put the team's own rules in <code>.opencastle/</code>.</strong> Short rules every task needs in <code>instructions/</code>, deeper knowledge and procedures in <code>skills/&lt;name&gt;/SKILL.md</code>, reusable prompts in <code>prompts/</code>. <code>npx opencastle sync</code> compiles them for every assistant anyone on the team uses.</li>
             <li><strong>Commit it all</strong> — <code>.opencastle/</code>, the generated files and the lock. A teammate who clones the repository has the same setup without running anything.</li>
-            <li><strong>Check it on every pull request.</strong> <code>npm i -D opencastle &amp;&amp; npx opencastle ci --owners @your-team</code> writes the workflow, and asks the owners to review any change to what the assistants are given.</li>
+            <li><strong>Check it on every pull request.</strong> <code>npm i -D opencastle &amp;&amp; npx opencastle sync</code> makes the generated files use the copy you installed; <code>npx opencastle ci --owners @your-team</code> then writes the workflow, and asks the owners to review any change to what the assistants are given.</li>
             <li><strong>Onboard with one command.</strong> A new teammate runs <code>npx opencastle explain</code>: what their assistant is given, and which environment variables and sign-ins they still need.</li>
           </ol>
           <p>When a second repository wants the same rules, move them into a <a class="docs-link" href="#rollout">baseline</a>.</p>

@@ -206,7 +206,13 @@ cycle is an error.
   directory shaped like `src/orchestrator/`, normalising team files on the way:
   LF line endings (so a digest is the same on every checkout), `applyTo: '**'`
   on any instruction that does not set one (so Copilot loads it too), a `name`
-  on an agent without frontmatter. OS files (`.DS_Store`, `Thumbs.db`) are
+  on an agent without frontmatter. OpenCastle's own Markdown writes its command as
+  `{{opencastle}}`, filled in here with
+  [`opencastleRunner()`](src/cli/runner.ts): the project's own copy when it
+  depends on one, else `npx -y opencastle@<the release compiling it>`, as in the
+  memory hook and the CI workflow. An upgrade therefore changes those files, and
+  the lock and `sync --check` see it. The files `init` scaffolds into
+  `.opencastle/` are never rewritten, so they name no version. OS files (`.DS_Store`, `Thumbs.db`) are
   skipped; a link to somewhere outside both the layer and the project is not
   followed, with a warning. Every adapter
   compiles from that directory, so all seven targets receive team content with
@@ -699,13 +705,25 @@ defaults are held to the rules a supply-chain review would apply:
 - **Pinned or owned.** A server launched through a package runner is pinned to
   an exact version, or runs the project's own dependency with `npx --no` (Prisma,
   Convex, Nx — the version the project's lockfile pins), or is the vendor's own
-  remote server. [`pins.test.ts`](src/orchestrator/plugins/pins.test.ts) enforces
+  remote server. Nx is a partial exception: the lockfile pins the `nx` command,
+  but `nx mcp` then downloads and runs the latest `nx-mcp`.
+  [`pins.test.ts`](src/orchestrator/plugins/pins.test.ts) enforces
   it. `npm run mcp:check` confirms every pin still exists on the registry and runs
-  weekly in CI; `npm run mcp:bump` moves pins to the latest release.
+  weekly in CI; `npm run mcp:bump` moves pins to the latest release. A tool an
+  agent is given by name was read in the pinned package, and
+  [`registry.test.ts`](src/orchestrator/plugins/registry.test.ts) fails on a new
+  pin until its names are read again.
 - **Moved forward, never overwritten.** A rebuild leaves existing entries alone,
   because people tune them. Plugins record the defaults earlier releases wrote
   (`previousMcpConfigs`); an entry still byte for byte one of those is replaced on
-  `sync` and named in its output. An edited entry stays the user's.
+  `sync` and named in its output. An edited entry stays the user's. A server whose
+  key changed moves to its new key by the same rule; an edited one stays under the
+  old key, and no default is added beside it.
+- **Named the way VS Code looks them up.** An agent's `tools` line lists a plugin's
+  tools as `<server>/<tool>` or `<server>/*`, the server in lower case. VS Code drops
+  a name it does not know without an error, and reads a bare one as its own tool
+  (`execute` is the terminal), so
+  [`registry.test.ts`](src/orchestrator/plugins/registry.test.ts) checks every plugin.
 - **Audited.** `doctor` and the status command read every target's MCP config,
   including servers the user added ([`mcp-audit.ts`](src/cli/mcp-audit.ts)): an
   unpinned package warns (fails, when the team's policy sets `requirePinned`); a

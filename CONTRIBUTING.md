@@ -122,6 +122,27 @@ Create a branch from `main` using this convention:
    out in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 4. **Write a clear PR description** — explain what changed and why.
 
+### Titles, Commits and the Version They Release
+
+Every merge to `main` publishes a release, and the
+[conventional-commit](https://www.conventionalcommits.org) types since the last
+one pick its version:
+
+| Commit | Release |
+|--------|---------|
+| `feat!: …`, `feat(cli)!: …`, or any other type with `!` | major |
+| Any type, with a line in the body that starts with `BREAKING CHANGE:` | major |
+| `feat: …`, `feat(cli): …` | minor |
+| Any other type | patch |
+
+A pull request is squashed into one commit, named after its title, or after its
+commit when it has only one. The body lists the squashed commits, each on a line
+that starts with `* `, and a `!` there counts as one in the title does. A pull
+request with one commit has no such list, so put the `!` in the title too.
+
+The footer is read in capitals at the start of a line, anywhere in the message.
+When you only write about either, keep it off the start of a line.
+
 ### Review Expectations
 
 - A maintainer will review your PR, usually within a few days.
@@ -135,6 +156,11 @@ Create a branch from `main` using this convention:
 - **Tests required** — new features and bug fixes should include tests (Vitest).
 - **Clean code** — prioritize readability and simplicity over cleverness.
 - **Self-documenting** — use descriptive names; comment *why*, not *what*.
+- **The command in shipped content** — in the skills, agents and prompts under
+  `src/orchestrator/`, write `{{opencastle}} sync`, not `npx opencastle sync`.
+  The compiler fills in the version the project uses. In
+  `src/orchestrator/customizations/`, which nothing fills in, write
+  `opencastle sync`.
 
 ## Project Structure
 

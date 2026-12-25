@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, realpathSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { upgradeGeneratedServers, rebuildMcpConfig, scaffoldMcpConfig, teamEntryFor, getMcpConfigRelPath, containerKeyFor } from './mcp.js'
+import { upgradeGeneratedServers, rebuildMcpConfig, scaffoldMcpConfig, teamEntryFor, getMcpConfigRelPath, containerKeyFor, willKeepSomethingAfterStrip } from './mcp.js'
 import { auditMcpConfig } from './mcp-audit.js'
 import { parseMcpConfigText } from './mcp-file.js'
 import type { IdeChoice, StackConfig } from './types.js'
@@ -96,6 +96,80 @@ describe('upgradeGeneratedServers', () => {
       Playwright: { args: ['-y', '@playwright/mcp@latest'], command: 'npx', type: 'stdio' },
     }
     expect(upgradeGeneratedServers(servers, 'vscode', new Set(['Playwright']))).toEqual(['Playwright'])
+  })
+})
+
+/**
+ * `Astro docs` had a space in it, and VS Code gives a server's tools no name
+ * the Copilot agent shares when its key has one. The key is ours to change only
+ * where the entry is: one someone edited, or wrote themselves, stays.
+ */
+describe('a server whose key changed', () => {
+  let root: string
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'mcp-renamed-')))
+  })
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const url = 'https://mcp.docs.astro.build/mcp'
+  const withAstro: StackConfig = { ides: ['claude-code'], techTools: ['astro'], teamTools: [] }
+  const without: StackConfig = { ides: ['claude-code'], techTools: [], teamTools: [] }
+  const given = new Set(['Astro docs'])
+  const write = (servers: Record<string, unknown>): void =>
+    writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: servers }, null, 2) + '\n')
+  const servers = (): Record<string, unknown> => JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers
+
+  it('moves to the new key, once, and stays there', async () => {
+    write({ Mine: { command: 'node' }, 'Astro docs': { type: 'http', url } })
+    expect((await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)).upgraded).toEqual(['astro-docs'])
+    expect(servers()).toEqual({ Mine: { command: 'node' }, 'astro-docs': { type: 'http', url } })
+    expect((await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, new Set(['astro-docs']))).upgraded).toEqual([])
+  })
+
+  it('moves an entry written in an older shape too', async () => {
+    write({ 'Astro docs': { url } })
+    await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)
+    expect(servers()).toEqual({ 'astro-docs': { type: 'http', url } })
+  })
+
+  it('does not leave the old entry beside a new one already there', async () => {
+    write({ 'Astro docs': { type: 'http', url }, 'astro-docs': { type: 'http', url } })
+    await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)
+    expect(servers()).toEqual({ 'astro-docs': { type: 'http', url } })
+  })
+
+  it('leaves an entry someone changed under its old key', async () => {
+    const theirs = { type: 'http', url: 'https://astro.acme.example/mcp' }
+    write({ 'Astro docs': theirs })
+    expect((await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)).upgraded).toEqual([])
+    // Alone: the default beside it would be a second server for the same docs.
+    expect(servers()).toEqual({ 'Astro docs': theirs })
+  })
+
+  it('does not bring back one someone turned off', async () => {
+    const off = { type: 'http', url, enabled: false }
+    write({ 'Astro docs': off })
+    await scaffoldMcpConfig(root, '.mcp.json', withAstro, undefined, 'claude-code')
+    await rebuildMcpConfig(root, 'claude-code', withAstro, undefined, undefined, given)
+    expect(servers()).toEqual({ 'Astro docs': off })
+  })
+
+  it('goes when the stack drops the integration, and with remove', async () => {
+    write({ 'Astro docs': { type: 'http', url } })
+    expect((await rebuildMcpConfig(root, 'claude-code', without, undefined, undefined, given)).removed).toEqual(['Astro docs'])
+    expect(servers()).toEqual({})
+    const parsed: Record<string, unknown> = { mcpServers: { 'Astro docs': { type: 'http', url } } }
+    expect(willKeepSomethingAfterStrip(parsed, 'claude-code', [], [], given)).toBe(false)
+  })
+
+  it('is what the audit says sync does', () => {
+    const config = { mcpServers: { 'Astro docs': { type: 'http', url } } }
+    expect(auditMcpConfig(config, 'claude-code', new Set(['astro-docs']), undefined, given).outdated).toEqual(['Astro docs'])
+    expect(auditMcpConfig(config, 'claude-code', new Set(), undefined, given).removed).toEqual(['Astro docs'])
+    const theirs = { mcpServers: { 'Astro docs': { type: 'http', url: 'https://astro.acme.example/mcp' } } }
+    expect(auditMcpConfig(theirs, 'claude-code', new Set(['astro-docs']), undefined, given).outdated).toEqual([])
   })
 })
 

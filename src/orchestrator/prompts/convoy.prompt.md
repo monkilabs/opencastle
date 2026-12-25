@@ -13,8 +13,8 @@ Plan the work the user gave with this command as a convoy, for OpenCastle's conv
 2. **Check the work is committed.** Every task starts from the last commit, so changes it builds on must be committed first. Uncommitted changes: tell the user and stop.
 3. **Plan it.** From the project root, run:
 
-   `npx opencastle convoy "<the work in one paragraph, and what done means>" --dry-run`
+   `{{opencastle}} convoy "<the work in one paragraph, and what done means>" --dry-run`
 
    The planner reads the repository and changes nothing. It takes from under a minute to a few, writes the spec to `.opencastle/convoys/` — and, for larger work, a PRD to `.opencastle/prds/` — and prints the plan. It runs on the agent CLI `opencastle init` set up (claude, codex, cursor-agent, opencode or copilot); if that is not installed or signed in, it says so.
 4. **Show the plan.** Each task, its agent, what it waits for and the files it may change; the checks that run at the end; where the spec is. Point out anything that looks wrong — a missing task, two tasks that should be one — and offer to plan again with a clearer description.
-5. **Hand it over.** The user starts the run, in a terminal: `npx opencastle convoy run <spec>`. Tell them the engine is experimental, that the work lands on a branch of its own for them to review and merge, and that `npx opencastle convoy dashboard` shows it as it runs. A PRD they want to change: edit it, then `npx opencastle convoy plan --prd <file>`.
+5. **Hand it over.** The user starts the run, in a terminal: `{{opencastle}} convoy run <spec>`. Tell them the engine is experimental, that the work lands on a branch of its own for them to review and merge, and that `{{opencastle}} convoy dashboard` shows it as it runs. A PRD they want to change: edit it, then `{{opencastle}} convoy plan --prd <file>`.

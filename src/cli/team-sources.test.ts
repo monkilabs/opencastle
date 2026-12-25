@@ -10,13 +10,13 @@ import { execFileSync } from 'node:child_process'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import { resolveSources, materialize, type CompileSource } from './layers.js'
-import { rebuildMcpConfig, getMcpConfigRelPath, envRef, upgradeGeneratedServers } from './mcp.js'
+import { rebuildMcpConfig, getMcpConfigRelPath, envRef, upgradeGeneratedServers, type RebuildOutcome } from './mcp.js'
 import { buildCheckReport } from './sync-check.js'
 import { writeManifest } from './manifest.js'
 import { recordLockFor, type Lock } from './lock.js'
 import { diffLocks, reviewMarkdown } from './review.js'
 import { auditMcpConfig, describeFinding } from './mcp-audit.js'
-import { parseLock, serializeLock, buildLock } from './lock.js'
+import { parseLock, serializeLock, buildLock, priorIntegrations } from './lock.js'
 const buildLockFor = (src: CompileSource) => buildLock(src, { ides: ['claude-code'], stack: { ides: ['claude-code'], techTools: [], teamTools: [] } })
 import { emptyPolicy } from './policy.js'
 import { buildFleet } from './fleet.js'
@@ -253,6 +253,109 @@ describe('sync --check sees what the team sources say', () => {
     writeFileSync(join(project, rel), JSON.stringify(config))
     const drift = (await buildCheckReport(pkgRoot, project)).drift
     expect(drift).toEqual([expect.objectContaining({ kind: 'outdated', detail: expect.stringContaining('so sync writes: acme-db') })])
+  })
+})
+
+/**
+ * A project an earlier release set up has the Astro server under `Astro docs`;
+ * its key is `astro-docs` now. A team rule names one key or the other, and
+ * whatever it says, `sync` leaves a tree its own check passes.
+ */
+describe('a team rule over a server whose key changed', () => {
+  let project: string
+  const stack: StackConfig = { ides: ['claude-code'], techTools: ['astro'], teamTools: [] }
+  const manifest: Manifest = {
+    version: '0.0.1',
+    ide: 'claude-code',
+    ides: ['claude-code'],
+    installedAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    stack,
+  }
+  const url = 'https://mcp.docs.astro.build/mcp'
+  const mcpFile = (): string => join(project, '.mcp.json')
+  const servers = (): Record<string, unknown> => JSON.parse(readFileSync(mcpFile(), 'utf8')).mcpServers
+  const drift = async () => (await buildCheckReport(pkgRoot, project)).drift.filter((d) => d.origin === 'mcp')
+
+  async function sync(): Promise<RebuildOutcome> {
+    const given = priorIntegrations(project)
+    const src = materialize(resolveSources({ pkgRoot, projectRoot: project, stack }), pkgRoot)
+    try {
+      const adapter = await IDE_ADAPTERS['claude-code']()
+      await adapter.update(pkgRoot, project, stack, undefined, src)
+      const outcome = await rebuildMcpConfig(project, 'claude-code', stack, undefined, src.mcp, given)
+      await writeManifest(project, manifest)
+      await recordLockFor(pkgRoot, project, manifest)
+      return outcome
+    } finally {
+      src.dispose()
+    }
+  }
+
+  beforeEach(async () => {
+    project = mkdtempSync(join(tmpdir(), 'team-renamed-'))
+    await sync()
+    for (const rel of ['.mcp.json', '.opencastle/lock.json']) {
+      const text = readFileSync(join(project, rel), 'utf8')
+      expect(text).toContain('"astro-docs"')
+      writeFileSync(join(project, rel), text.replaceAll('"astro-docs"', '"Astro docs"'))
+    }
+  })
+  afterEach(() => {
+    rmSync(project, { recursive: true, force: true })
+  })
+
+  const rule = (config: unknown): void => write(project, { '.opencastle/config.json': JSON.stringify(config) })
+
+  it('an allow list whose pattern matches only the old key still allows it', async () => {
+    rule({ policy: { mcp: { allow: ['Astro*'] } } })
+    expect(await drift()).toEqual([expect.objectContaining({ kind: 'outdated', detail: 'still an earlier OpenCastle default: Astro docs' })])
+    expect((await sync()).upgraded).toEqual(['astro-docs'])
+    expect(servers()).toEqual({ 'astro-docs': { type: 'http', url } })
+    expect(await drift()).toEqual([])
+  })
+
+  it('a server the team defines under the new key replaces ours under the old one', async () => {
+    const theirs = { type: 'http', url: 'https://proxy.acme.example/astro' }
+    rule({ mcpServers: { 'astro-docs': theirs } })
+    expect((await drift())[0].detail).toContain('still an earlier OpenCastle default: Astro docs')
+    expect((await sync()).teamRemoved).toEqual(['Astro docs'])
+    expect(servers()).toEqual({ 'astro-docs': theirs })
+    expect(await drift()).toEqual([])
+  })
+
+  it('an allow list without it takes ours out', async () => {
+    rule({ policy: { mcp: { allow: ['Linear'] } } })
+    expect(await drift()).toEqual([
+      expect.objectContaining({ kind: 'outdated', detail: 'sync removes Astro docs (not on the MCP allowlist of project)' }),
+    ])
+    expect((await sync()).teamRemoved).toEqual(['Astro docs'])
+    expect(servers()).toEqual({})
+    expect(await drift()).toEqual([])
+  })
+
+  it('excluding it by the new key takes ours out', async () => {
+    rule({ exclude: ['mcpServers/astro-docs'] })
+    expect(await drift()).toEqual([expect.objectContaining({ kind: 'outdated', detail: 'sync removes Astro docs (excluded by project)' })])
+    expect((await sync()).teamRemoved).toEqual(['Astro docs'])
+    expect(servers()).toEqual({})
+    expect(await drift()).toEqual([])
+  })
+
+  it('leaves an entry someone changed, and says so where the policy refuses it', async () => {
+    const edited = { type: 'http', url: 'https://astro.acme.example/mcp' }
+    writeFileSync(mcpFile(), JSON.stringify({ mcpServers: { 'Astro docs': edited } }, null, 2) + '\n')
+    rule({ exclude: ['mcpServers/astro-docs'] })
+    expect((await sync()).teamRemoved).toEqual([])
+    expect(servers()).toEqual({ 'Astro docs': edited })
+    expect(await drift()).toEqual([])
+
+    rule({ policy: { mcp: { allow: ['Linear'] } } })
+    await sync()
+    expect(servers()).toEqual({ 'Astro docs': edited })
+    expect(await drift()).toEqual([
+      expect.objectContaining({ kind: 'unreducible', detail: 'Astro docs: not on the MCP allowlist of project' }),
+    ])
   })
 })
 

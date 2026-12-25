@@ -97,6 +97,24 @@ export function getPlugin(id: string): PluginConfig | undefined {
   return PLUGINS[id];
 }
 
+/**
+ * The integration whose server is written under this key, or was by an earlier
+ * release: the owner of an entry found in a config someone has not synced since.
+ */
+export function pluginForServer(key: string): PluginConfig | undefined {
+  const plugins = Object.values(PLUGINS);
+  return (
+    plugins.find((p) => p.mcpServerKey === key) ??
+    plugins.find((p) => (p.previousMcpConfigs ?? []).some((prev) => prev.mcpServerKey === key))
+  );
+}
+
+/** The keys earlier releases wrote an integration's server under, when not the current one. */
+export function earlierServerKeys(plugin: PluginConfig): string[] {
+  const keys = (plugin.previousMcpConfigs ?? []).map((prev) => prev.mcpServerKey);
+  return [...new Set(keys)].filter((k): k is string => k !== undefined && k !== plugin.mcpServerKey);
+}
+
 /** Get all plugins in a category. */
 export function getPluginsByCategory(category: 'tech' | 'team'): PluginConfig[] {
   return Object.values(PLUGINS).filter((p) => p.category === category);

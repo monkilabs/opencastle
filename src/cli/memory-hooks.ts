@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { opencastleRunner } from './ci.js'
 import { cliVersionOf } from './layers.js'
 import { writeLessonRules } from './lessons-rules.js'
 import { readLessons } from './lessons.js'
 import { unsharedMemory } from './memory-routes.js'
+import { opencastleRunner } from './runner.js'
 
 /**
  * The team's memory, shared by the assistant's own hook.

@@ -16,8 +16,8 @@ export const config: PluginConfig = {
   authType: 'oauth',
   envVars: [],
   agentToolMap: {
-    'developer': ['search', 'execute'],
-    'devops-expert': ['search', 'execute'],
+    'developer': ['cloudflare/*'],
+    'devops-expert': ['cloudflare/*'],
   },
   docsUrl: null,
   officialDocs: 'https://developers.cloudflare.com/',

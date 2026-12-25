@@ -8,7 +8,7 @@ export const config: PluginConfig = {
   label: 'Astro',
   hint: 'Content-driven web framework with islands architecture and Docs MCP',
   skillName: 'astro-framework',
-  mcpServerKey: 'Astro docs',
+  mcpServerKey: 'astro-docs',
   mcpConfig: {
     type: 'http',
     url: 'https://mcp.docs.astro.build/mcp',
@@ -25,4 +25,15 @@ export const config: PluginConfig = {
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#astro',
   officialDocs: 'https://docs.astro.build',
+  previousMcpConfigs: [
+    // The same server, under a key with a space.
+    {
+      mcpServerKey: 'Astro docs',
+      mcpConfig: {
+        type: 'http',
+        url: 'https://mcp.docs.astro.build/mcp',
+      },
+      envVars: [],
+    },
+  ],
 };

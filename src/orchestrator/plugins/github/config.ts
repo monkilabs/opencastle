@@ -29,8 +29,8 @@ export const config: PluginConfig = {
   // The whole server: GitHub adds and renames tools between releases, and a
   // named tool that does not exist is silently absent.
   agentToolMap: {
-    'team-lead': ['GitHub/*'],
-    'devops-expert': ['GitHub/*'],
+    'team-lead': ['github/*'],
+    'devops-expert': ['github/*'],
   },
   docsUrl: 'https://www.opencastle.dev/docs/plugins#github',
   officialDocs: 'https://github.com/github/github-mcp-server',

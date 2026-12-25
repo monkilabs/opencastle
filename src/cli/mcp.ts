@@ -2,7 +2,7 @@ import { resolve, dirname } from 'node:path';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { getIncludedMcpServers } from './stack-config.js';
-import { PLUGINS } from '../orchestrator/plugins/index.js';
+import { PLUGINS, earlierServerKeys, pluginForServer } from '../orchestrator/plugins/index.js';
 import { UnreadableConfigError } from './types.js';
 import type { McpInput, McpServerConfig, EnvVarRequirement, PluginConfig } from '../orchestrator/plugins/types.js';
 import type { ScaffoldResult, StackConfig, RepoInfo, IdeChoice, CopyResults } from './types.js';
@@ -424,6 +424,9 @@ function applyTeamPlan(
  * what we generated was never customised, so replacing it takes nothing of the
  * user's. Anything that differs, even by one argument, stays theirs, and
  * `doctor` says what is wrong with it instead.
+ *
+ * The same goes for an entry under a key the server had in an earlier release:
+ * ours moves to the current key, and a changed one stays where it is.
  */
 export function upgradeGeneratedServers(
   existingServers: Record<string, unknown>,
@@ -433,13 +436,21 @@ export function upgradeGeneratedServers(
   const upgraded: string[] = [];
   for (const plugin of Object.values(PLUGINS)) {
     const key = plugin.mcpServerKey;
-    if (!key || !plugin.mcpConfig || !included.has(key) || !(key in existingServers)) continue;
+    if (!key || !plugin.mcpConfig || !included.has(key)) continue;
     const current = entryFor(serverFor(plugin, ide), ide);
+    for (const old of earlierServerKeys(plugin)) {
+      if (!(old in existingServers)) continue;
+      if (!generatedShapes(plugin, ide).has(canonical(existingServers[old]))) continue;
+      delete existingServers[old];
+      if (!(key in existingServers)) existingServers[key] = current;
+      if (!upgraded.includes(key)) upgraded.push(key);
+    }
+    if (!(key in existingServers)) continue;
     const have = canonical(existingServers[key]);
     if (have === canonical(current)) continue;
     if (generatedShapes(plugin, ide).has(have)) {
       existingServers[key] = current;
-      upgraded.push(key);
+      if (!upgraded.includes(key)) upgraded.push(key);
     }
   }
   return upgraded;
@@ -490,7 +501,7 @@ function generatedShapes(plugin: PluginConfig, ide: IdeChoice): Set<string> {
  * the shapes written for any target count.
  */
 export function isGeneratedEntry(key: string, entry: unknown, ide?: IdeChoice): boolean {
-  const plugin = Object.values(PLUGINS).find((p) => p.mcpServerKey === key);
+  const plugin = pluginForServer(key);
   if (!plugin?.mcpConfig) return false;
   const have = canonical(entry);
   return (ide ? [ide] : ALL_TARGETS).some((target) => generatedShapes(plugin, target).has(have));
@@ -613,6 +624,11 @@ export async function scaffoldMcpConfig(
     let added = 0;
     if (newServers) {
       for (const [key, value] of Object.entries(newServers)) {
+        // One still under a key the server had before is that server: moved by
+        // `upgradeGeneratedServers`, or changed by someone and theirs to keep.
+        // The default beside it would turn back on a server they turned off.
+        const owner = pluginForServer(key);
+        if (owner && earlierServerKeys(owner).some((old) => old in existingServers)) continue;
         if (!(key in existingServers)) {
           existingServers[key] = value;
           added++;
@@ -906,7 +922,7 @@ export interface RebuildOutcome {
   removed: string[];
   /** Team servers written or rewritten to match their layer. */
   teamWritten: string[];
-  /** Team servers retired, and integration servers the policy refuses, deleted. */
+  /** Team servers retired, and integration servers a layer replaces or its policy refuses, deleted. */
   teamRemoved: string[];
 }
 
@@ -949,13 +965,6 @@ export async function rebuildMcpConfig(
 
   const existingServers = (existing[containerKey] ?? {}) as Record<string, unknown>;
 
-  // Get all known plugin server keys
-  const allPluginServerKeys = new Set(
-    Object.values(PLUGINS)
-      .filter((p) => p.mcpServerKey)
-      .map((p) => p.mcpServerKey!)
-  );
-
   // Get the servers the new stack selection includes
   const includedServers = getIncludedMcpServers(stack, repoInfo);
 
@@ -968,15 +977,23 @@ export async function rebuildMcpConfig(
   // policy refuses — are left to `applyTeamPlan`, which reports them apart.
   const teamOwned = new Set([...Object.keys(team?.servers ?? {}), ...(team?.blocked ?? [])]);
   const removed: string[] = [];
+  const superseded: string[] = [];
   for (const key of Object.keys(existingServers)) {
-    if (allPluginServerKeys.has(key) && !includedServers.has(key) && !teamOwned.has(key)) {
+    // By its integration's current key: one still under an old key is dropped
+    // with the integration, and moved to the new key below when it stays.
+    const current = pluginForServer(key)?.mcpServerKey;
+    if (!current || teamOwned.has(key)) continue;
+    // `applyTeamPlan` goes by the current key, so what the team decided about
+    // the server would miss ours under an old one, and the check asks for it.
+    const decided = teamOwned.has(current);
+    if (decided || !includedServers.has(current)) {
       // Only one we gave the project, still exactly as we wrote it. One under
       // the same name that differs is a person's — their own server, or ours
       // tuned since — and deleting it lost their URL, args and env without a
       // backup; one the stack never included is theirs however it reads.
       if (!isOurEntry(key, existingServers[key], ide, given)) continue;
       delete existingServers[key];
-      removed.push(key);
+      (decided ? superseded : removed).push(key);
     }
   }
 
@@ -990,14 +1007,11 @@ export async function rebuildMcpConfig(
 
   // For VS Code: remove only inputs belonging to removed servers
   if (ide === 'vscode') {
-    const removedServerKeys = new Set(
-      [...allPluginServerKeys].filter((k) => !includedServers.has(k))
-    );
     const removedInputIds = new Set<string>();
     for (const plugin of Object.values(PLUGINS)) {
       if (
         plugin.mcpServerKey &&
-        removedServerKeys.has(plugin.mcpServerKey) &&
+        !includedServers.has(plugin.mcpServerKey) &&
         plugin.mcpInputs
       ) {
         for (const input of plugin.mcpInputs) {
@@ -1047,5 +1061,5 @@ export async function rebuildMcpConfig(
   // Re-scaffold: merges new plugin servers into the cleaned config, and writes
   // the team's servers exactly as its layers define them.
   const after = await scaffoldMcpConfig(projectRoot, destRelPath, stack, repoInfo, ide, team);
-  return { upgraded, removed, teamWritten: after.team?.written ?? [], teamRemoved: after.team?.removed ?? [] };
+  return { upgraded, removed, teamWritten: after.team?.written ?? [], teamRemoved: [...superseded, ...(after.team?.removed ?? [])] };
 }
