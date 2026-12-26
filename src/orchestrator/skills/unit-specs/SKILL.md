@@ -21,10 +21,12 @@ Code with no `SPEC.md` works as usual: the issue's acceptance criteria are the d
 
 ## What a SPEC.md holds
 
-Front matter: `id` (stable, never reused), `risk` (`critical`, `standard` or `low`), `owner`, `depends_on` (the ids of other units). Then these headings, leaving out the ones with nothing to say: Purpose, Requirements, Always true, Limits, Signals, Not covered, Why.
+Front matter: `id` (stable, never reused), `risk` (`critical`, `standard` or `low`), `owner`, `depends_on` (the ids of other units). Then these headings, leaving out the ones with nothing to say: Purpose, Way in, Requirements, Always true, Limits, Stored data, Signals, Judged by eye, Not covered, Why.
 
 - **A requirement is one testable sentence:** `- PWR-2  When a code is used, every other code for that account stops working.` Its ID is a short prefix and a number. A new one takes the next free number; a removed one's number is never used again.
-- **It names behaviour**, and leaves out the language, the framework and the model: those choices belong in a decision record, linked from *Why*.
+- **It names behaviour**, and leaves out how the code does it, the language, the framework and the model: that detail goes stale first, and those choices belong in a decision record, linked from *Why*.
+- ***Way in*** says how a user gets here from the start page. One test walks that path: a direct link proves that the page exists, not that anybody can find it.
+- ***Stored data*** names everything the unit keeps: where, under which name, in what form and for how long. One requirement says that data from the last version can still be read, because a rebuild that picks another name loses it and passes every other test.
 - **An `Always true` line** (`PWR-A1`) holds for every input, so it gets a property-based test.
 - **A question only a person can answer** goes in as a line starting `OPEN:`. Ask it, and leave that part unbuilt until it has an answer.
 - **The size follows the risk.** Critical: the full spec, read by a person. Standard: requirements and a contract. Low: a paragraph of purpose and a contract.
@@ -35,12 +37,15 @@ Front matter: `id` (stable, never reused), `risk` (`critical`, `standard` or `lo
 2. **Acceptance tests, from another agent.** Give the **Testing Expert** `SPEC.md` and the contract, and tell it to leave `src/` unread: tests written from the code repeat its bugs. Each test's title starts with the ID it proves (`PWR-2 …`). Done when every new test fails on the current code, for the reason you expect.
 3. **Code.** Change `src/` until they pass. An acceptance test that looks wrong is a question about the spec: settle it there, and have the test's author change the test. Your own commits leave `acceptance/` alone.
 4. **Converge.** Every requirement has a passing test that names it, and no `OPEN:` line is left (**validation-gates**, **fast-review**).
+5. **Use it from the front door.** When a user sees the change, open the running product at its start page and get to it the way they would (**browser-testing**).
 
 A change that keeps behaviour, such as a refactor, leaves `SPEC.md`, the contract and `acceptance/` untouched.
 
+Several units of one kind: finish one and have a person approve it, its look and its content, before you build the others from it. When the pattern changes, show it again.
+
 ## Fix a bug in a unit
 
-Find the requirement it breaks. There is one: its test missed the case, so add the case to `acceptance/`, as in step 2. There is none: the spec has a gap, so add the requirement first.
+Find the requirement it breaks. There is one: its test missed the case, so add the case to `acceptance/`, as in step 2. There is none: the spec has a gap, so add the requirement first. A complaint from a person who used the product is a bug too, also when every test passes. Write the test for every place that could have the fault, not only for the one they saw.
 
 ## Rebuild a unit
 
@@ -53,13 +58,17 @@ Stored data and migrations that have run are outside all of this: they are never
 
 ## Say who wrote it
 
-End every commit that touches a unit with these trailers. A tool copies them into `unit.json`, which you leave alone.
+End every commit that touches a unit with these trailers, in the last paragraph of the message: git reads them nowhere else.
 
 ```text
 Spec: auth.password-reset
 AI-Model: <the id of the model you run as>
 AI-Tool: <the assistant you run in>
 ```
+
+A tool writes `unit.json` from them, so never edit it by hand. In most projects it is a job that runs after the merge. Where the project has a command that writes the record instead, run it and commit the file with your change.
+
+The record also says whether one session wrote both the code and the tests, from an `AI-Session` trailer. Where a commit hook writes that trailer, a sub-agent gets your session's ID, so its tests look like yours. Have it commit them under a name of its own, the way the hook's comments say; Backbone's hook takes `AI_SESSION=<name> git commit …`. Where there is no hook, add `AI-Session: <name>` yourself.
 
 ## Where a note about a unit goes
 
