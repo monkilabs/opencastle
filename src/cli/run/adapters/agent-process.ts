@@ -115,7 +115,6 @@ function track(taskId: string, child: ChildProcess): void {
   let set = live.get(taskId)
   if (!set) live.set(taskId, (set = new Set()))
   set.add(child)
-  guardSignals()
 }
 
 function untrack(taskId: string, child: ChildProcess): void {
@@ -203,6 +202,11 @@ function appendTail(current: string, chunk: string, limit: number): string {
  */
 export function runAgent(task: Task, run: AgentRun): Promise<AgentExit> {
   return new Promise<AgentExit>((resolve) => {
+    // Before the spawn, not after it: the agent can be at work before the next
+    // line here runs, and a signal in between would end this process with
+    // nobody left to stop the agent. One that arrives now waits for the event
+    // loop, and by then the agent is tracked.
+    guardSignals()
     let child: ChildProcess
     try {
       child = spawnCommand(run.command, run.args, {
@@ -211,6 +215,7 @@ export function runAgent(task: Task, run: AgentRun): Promise<AgentExit> {
         stdio: [run.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       })
     } catch (err) {
+      if (live.size === 0) unguardSignals()
       resolve({ code: -1, stdout: '', stderr: '', timedOut: false, stopped: false, spawnError: (err as Error).message })
       return
     }
