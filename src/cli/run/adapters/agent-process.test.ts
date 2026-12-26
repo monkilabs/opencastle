@@ -188,7 +188,8 @@ describe.skipIf(!posix)('when a signal ends this process', () => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
   })
 
-  it.each(['SIGHUP', 'SIGINT', 'SIGTERM'] as const)('%s leaves no agent running, and still ends the process', async (sig) => {
+  /** Starts an agent from a process of its own, sends it `sig` once the agent is at work, and expects both to end. */
+  async function expectNothingLeft(sig: NodeJS.Signals, before: string[] = []): Promise<void> {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-signal-')))
     dirs.push(dir)
     const agent = join(dir, 'fake-agent')
@@ -197,6 +198,7 @@ describe.skipIf(!posix)('when a signal ends this process', () => {
     // A command that starts an agent and handles no signal itself.
     const driver = join(dir, 'driver.mjs')
     writeFileSync(driver, [
+      ...before,
       `const { runAgent } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'agent-process.ts')).href)})`,
       `runAgent({ id: 't', prompt: 'p', agent: 'developer', timeout: '5m', depends_on: [], files: [], description: '', max_retries: 0 },`,
       `  { command: ${JSON.stringify(agent)}, args: [], cwd: ${JSON.stringify(dir)} })`,
@@ -206,9 +208,11 @@ describe.skipIf(!posix)('when a signal ends this process', () => {
     const child = spawn(process.execPath, ['--import', tsx, driver], { cwd: dir, stdio: 'ignore' })
     const ended = new Promise<NodeJS.Signals | null>((r) => child.on('exit', (_code, signal) => r(signal)))
 
-    expect(await waitFor(() => existsSync(join(dir, 'agent')) && existsSync(join(dir, 'child')), 15_000)).toBe(true)
-    const agentPid = Number(readFileSync(join(dir, 'agent'), 'utf8').trim())
-    const childPid = Number(readFileSync(join(dir, 'child'), 'utf8').trim())
+    // The shell creates a file before it writes to it, and an empty one would read as pid 0: this test's own group.
+    const pidIn = (name: string): number => existsSync(join(dir, name)) ? Number(readFileSync(join(dir, name), 'utf8').trim()) : 0
+    expect(await waitFor(() => pidIn('agent') > 0 && pidIn('child') > 0, 15_000)).toBe(true)
+    const agentPid = pidIn('agent')
+    const childPid = pidIn('child')
     child.kill(sig)
 
     try {
@@ -217,7 +221,26 @@ describe.skipIf(!posix)('when a signal ends this process', () => {
     } finally {
       try { process.kill(-agentPid, 'SIGKILL') } catch { /* gone */ }
     }
-  }, 30_000)
+  }
+
+  const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const
+
+  it.each(signals)('%s leaves no agent running, and still ends the process', (sig) => expectNothingLeft(sig), 30_000)
+
+  // The agent is another process: it can be at work before this one gets on
+  // with the line after the spawn. The listeners used to be added there, so a
+  // signal in between ended this process and left the agent running.
+  it.each(signals)('%s right after the agent started leaves none running either', (sig) => expectNothingLeft(sig, [
+    `import cp from 'node:child_process'`,
+    `import { syncBuiltinESMExports } from 'node:module'`,
+    `const { spawn } = cp`,
+    `cp.spawn = (...args) => {`,
+    `  const started = spawn(...args)`,
+    `  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500)`,
+    `  return started`,
+    `}`,
+    `syncBuiltinESMExports()`,
+  ]), 30_000)
 
   it('listens for those signals only while an agent runs', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-signal-')))
