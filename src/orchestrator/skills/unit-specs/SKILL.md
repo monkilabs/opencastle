@@ -16,13 +16,17 @@ A **unit** is a folder whose code can be deleted and built again from what is le
 | `unit.json` | kept | tools only | Who built the unit, and its scores |
 | `src/` | disposable | the implementing agent | The code and its own unit tests |
 
+**A unit never contains another unit.** They use each other through their contracts. A unit's folder can lie inside another's: each file belongs to the innermost `SPEC.md` above it, and work on the outer unit leaves the inner folders alone.
+
+**To find a unit or see who a change reaches**, read `docs/units.md` where the project has it: every unit, what it is for, what it uses and who uses it. A script writes it from the specs, so correct the spec and run that again.
+
 **The spec owns behaviour.** When the code and `SPEC.md` disagree, one of them is wrong: find out which, and correct it in the same change.
 
 Code with no `SPEC.md` works as usual: the issue's acceptance criteria are the definition of done. Add a spec to it only when someone asks (*Give old code a spec*).
 
 ## What a SPEC.md holds
 
-Front matter: `id` (stable, never reused), `risk` (`critical`, `standard` or `low`), `owner`, `depends_on` (the ids of other units). Then these headings, leaving out the ones with nothing to say: Purpose, Way in, Requirements, Always true, Limits, Stored data, Signals, Judged by eye, Not covered, Why.
+Front matter: `id` (stable, never reused), `risk` (`critical`, `standard` or `low`), `owner`, `depends_on` (the ids of every unit that the code imports, never in a circle). Then these headings, leaving out the ones with nothing to say: Purpose, Way in, Requirements, Always true, Limits, Stored data, Signals, Judged by eye, Not covered, Why.
 
 - **A requirement is one testable sentence:** `- PWR-2  When a code is used, every other code for that account stops working.` Its ID is a short prefix and a number. A new one takes the next free number; a removed one's number is never used again. The way in, a limit, a rule for stored data and a signal are requirements too: each has an ID under its own heading, and a test.
 - **It names behaviour**, and leaves out how the code does it, the language, the framework and the model: that detail goes stale first, and those choices belong in a decision record, linked from *Why*.
@@ -48,8 +52,8 @@ A bug that the spec already rules out starts at step 2, a clean-up that keeps be
 
 1. **Spec.** Add or edit the requirements the change needs, and the contract if others will notice. They are its acceptance criteria. Done when each one could be proved false by a test.
 2. **Acceptance tests, from another agent.** Give the **Testing Expert** `SPEC.md` and the contract, and tell it to leave `src/` unread: tests written from the code repeat its bugs. Each test's title starts with the ID it proves (`PWR-2 …`). Done when every new test fails on the current code, for the reason you expect.
-3. **Code.** Change `src/` until they pass. An acceptance test that looks wrong is a question about the spec: settle it there, and have the test's author change the test. Tests kept out of your sight say only pass or fail: when you can't find the fault, ask for a clearer requirement. Your own commits leave `acceptance/` alone.
-4. **Converge.** Every requirement has a passing test that names it, and no `OPEN:` line is left (**validation-gates**, **fast-review**).
+3. **Code.** Change `src/` until they pass. When it starts or stops using another unit, correct `depends_on`. An acceptance test that looks wrong is a question about the spec: settle it there, and have the test's author change the test. Tests kept out of your sight say only pass or fail: when you can't find the fault, ask for a clearer requirement. Your own commits leave `acceptance/` alone.
+4. **Converge.** Every requirement has a passing test that names it, no `OPEN:` line is left, and the list of units is up to date (**validation-gates**, **fast-review**).
 5. **Use it from the front door.** When a user sees the change, open the running product at its start page and get to it the way they would (**browser-testing**).
 
 A change to several units starts with their contracts and is one pull request. Where code outside the repository uses a contract, add the new form first and remove the old one when nobody uses it any more.
@@ -71,7 +75,7 @@ Find the requirement it breaks. There is one: its test missed the case, so add t
 ## Rebuild a unit
 
 1. **Test the tests first**, against the code that works today: where the project has mutation testing, bring the unit to the floor for its risk. What no test notices, a rebuild loses.
-2. **Build blind.** Hand a fresh agent the kept files in a copy of the repository without its history and without `src/`.
+2. **Build blind.** Hand a fresh agent the kept files in a copy of the repository without its history and without the unit's old code. Where the project has the manifesto's check script, its command `code <unit id>` lists the files that go; without it, spare every folder below that has a `SPEC.md` of its own.
 3. **Compare.** Run the old and the new code on the same inputs, and open the new one with data that the old one saved. Each difference is a bug, a requirement nobody wrote down, or an accident that *Not covered* names.
 4. **Decide.** The new code replaces the old only when it is not worse in any test, gate or score. In a drill it is thrown away, and what it got wrong goes into the spec.
 5. **Release gradually**, with the old version ready to restore.
