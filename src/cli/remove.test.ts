@@ -348,7 +348,7 @@ describe('the removal preview distinguishes deleted from edited', () => {
     }
 
     const text = lines.join('\n')
-    const deletedAt = text.indexOf('Deleted')
+    const deletedAt = text.indexOf('Will be deleted')
     const editedAt = text.indexOf('Edited, not deleted')
     const claudeAt = text.indexOf('CLAUDE.md')
 
@@ -412,13 +412,13 @@ describe('the preview matches what removal actually does', () => {
       },
     })
     await mkdir(join(dir, '.claude', 'agents'), { recursive: true })
-    await writeFile(join(dir, '.claude', 'agents', 'a.md'), 'generated\n')
+    await writeFile(join(dir, '.claude', 'agents', 'a.agent.md'), 'generated\n')
     // A root file with the user's own writing: must be kept.
     await writeFile(join(dir, 'CLAUDE.md'), '# Mine\n\nKEEP_THIS\n')
     await writeGitignoreWithBlock(dir)
 
     const promised = await capture(['--all', '--dry-run'])
-    const willDelete = section(promised, 'Deleted')
+    const willDelete = section(promised, 'Will be deleted')
     const willEdit = section(promised, 'Edited, not deleted')
 
     expect(willEdit, 'CLAUDE.md not promised as kept').toContain('CLAUDE.md')
@@ -445,7 +445,7 @@ describe('the preview matches what removal actually does', () => {
     await writeManagedBlock(join(dir, 'CLAUDE.md'), 'compiled')
 
     const promised = await capture(['--all', '--dry-run'])
-    expect(section(promised, 'Deleted')).toContain('CLAUDE.md')
+    expect(section(promised, 'Will be deleted')).toContain('CLAUDE.md')
     expect(section(promised, 'Edited, not deleted')).not.toContain('CLAUDE.md')
 
     await capture(['--all', '--yes'])

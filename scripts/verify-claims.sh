@@ -469,7 +469,7 @@ chmod 644 CLAUDE.md
   && ok "a failed sync left the framework directories intact" \
   || bad "a failed sync emptied the framework directories"
 
-say "CLAIM 12c — every adapter names what it deletes"
+say "CLAIM 12c — every adapter keeps a file of yours, or names it"
 for ide in claude-code vscode cursor; do
   new "c12c-$ide"
   case $ide in
@@ -479,8 +479,12 @@ for ide in claude-code vscode cursor; do
   esac
   node $CLI init --yes >/dev/null 2>&1
   mkdir -p "$d"; echo mine > "$d/MY-OWN.md"
-  node $CLI sync --yes --force 2>&1 | grep -q "MY-OWN.md" \
-    && ok "$ide names the file it removed" || bad "$ide deleted it in silence"
+  out=$(node $CLI sync --yes --force 2>&1)
+  if [ -f "$d/MY-OWN.md" ]; then
+    [ "$(cat "$d/MY-OWN.md")" = mine ] && ok "$ide kept the file as it was" || bad "$ide changed it"
+  else
+    grep -q "MY-OWN.md" <<<"$out" && ok "$ide names the file it removed" || bad "$ide deleted it in silence"
+  fi
 done
 
 say "CLAIM 7 — every entry point preserves the stack"

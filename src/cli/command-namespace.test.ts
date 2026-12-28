@@ -442,10 +442,10 @@ describe('removing from the shared prompts directory', () => {
     expect(existsSync(join(project, '.github/prompts'))).toBe(false)
   })
 
-  it('treats only .github/prompts/ as shared — every other VS Code directory is removed whole', async () => {
+  it('treats prompts and instructions as shared — every other VS Code directory is removed whole', async () => {
     const vscode = await IDE_ADAPTERS['vscode']()
-    expect(ownerOf([vscode], '.github/prompts/', project)).toBeTypeOf('function')
-    for (const dir of ['.github/agents/', '.github/instructions/', '.github/skills/', '.github/agent-workflows/']) {
+    for (const dir of ['.github/prompts/', '.github/instructions/']) expect(ownerOf([vscode], dir, project)).toBeTypeOf('function')
+    for (const dir of ['.github/agents/', '.github/skills/', '.github/agent-workflows/']) {
       expect(ownerOf([vscode], dir, project)).toBeUndefined()
     }
   })

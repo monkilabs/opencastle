@@ -1,8 +1,8 @@
 # Convoy Split Plan — two projects, one purpose each
 
 _Date: 2026-07-27. Status: proposal. Builds on
-[2026-07-25-strategic-refactoring-plan.md](2026-07-25-strategic-refactoring-plan.md)
-Phase 4a, which deferred the physical move after enforcing the dependency
+phase 4a of the refactoring plan of 25 July 2026, which is in this file's Git
+history, which deferred the physical move after enforcing the dependency
 direction._
 
 ## 1. Decision

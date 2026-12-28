@@ -48,10 +48,11 @@ const commands = [
     description: 'Reads the repository, proposes a complete setup, and asks once. Detects which assistants already have config, which framework, database, and test runner the project uses, and whether it is hosted on GitHub or GitLab, then compiles the config for every assistant it found.',
     usage: 'npx opencastle init [options]',
     options: [
-      { flag: '--ides <id,…>', desc: 'Compile for exactly these assistants, with no detection and no question about which; replaces the set the manifest records. Ids: vscode, cursor, claude-code, opencode, windsurf, codex, antigravity' },
+      { flag: '--assistants <id,…>', desc: 'Compile for exactly these assistants, with no detection and no question about which; replaces the set the manifest records. Ids: vscode, cursor, claude-code, opencode, windsurf, codex, antigravity. Names such as claude and copilot work too, and so does the older --ides' },
       { flag: '--customize, --reconfigure', desc: 'Choose IDEs and integrations manually instead of accepting detection' },
       { flag: '--yes, -y', desc: 'Accept the detected setup without asking' },
       { flag: '--dry-run', desc: 'Preview what would be created without writing anything' },
+      { flag: '--nested', desc: 'Set up a folder inside a project that is set up already, which init refuses otherwise' },
       { flag: '--allow-downgrade', desc: 'Re-run with this OpenCastle even though a newer one compiled the project' },
       { flag: '--help, -h', desc: 'Show help' },
     ],
@@ -60,20 +61,20 @@ const commands = [
         <li><strong>Finds your assistants</strong> — any of <code>CLAUDE.md</code> or <code>.claude/</code>, <code>.cursorrules</code> or <code>.cursor/rules</code>, <code>.github/copilot-instructions.md</code>, <code>.windsurfrules</code> or <code>.windsurf/rules</code>, <code>GEMINI.md</code>, <code>.codex</code>, or <code>opencode.json</code> makes that assistant a compile target. <code>AGENTS.md</code> counts, as Codex CLI, only when none of those is present. Detection comes last: see <em>Which assistants</em> below.</li>
         <li><strong>Scans the stack</strong> — frameworks, databases, CMSes, deployment targets, test runners, monorepo tools — and writes what it read into <code>.opencastle/</code>: versions, commands, routes, models, migrations, environment variable names. JavaScript and TypeScript projects are read from <code>package.json</code>; Python ones from <code>pyproject.toml</code> or <code>requirements.txt</code> (FastAPI, Django, Flask), Go ones from <code>go.mod</code> (Gin, Echo, chi, Fiber); a Makefile, justfile or <code>scripts/</code> adds its commands to any of them. A Python or Go service with no web interface gets no TypeScript or web-interface rules, and no browser to test with.</li>
         <li><strong>Shows the plan and asks once</strong> — then compiles agents, skills, instructions, and MCP config for each target. On a project that is already set up it asks <code>Re-initialize? [y/N]</code> first. A re-run keeps the order the manifest lists its tools in, new ones after, so adding an assistant with <code>init --customize</code> does not rewrite the agents already compiled.</li>
-        <li><strong>Leaves your writing alone</strong> — what you wrote in <code>CLAUDE.md</code>, <code>.cursorrules</code> and the other root files stays above a managed block. A file of yours inside a directory OpenCastle generates (<code>.cursor/rules/</code>, <code>.claude/agents/</code>, <code>.agents/skills/</code>, …) is named in the summary and removed by the next <code>sync</code>; move it into <code>.opencastle/</code> and it is compiled for every assistant. A skill or agent another tool wrote there — Devin, Claude Code or Copilot creating one — is kept instead: <code>init</code> and <code>sync</code> move it into <code>.opencastle/skills/</code> or <code>.opencastle/agents/</code> for you. Two root files that a link makes one, such as <code>CLAUDE.md</code> pointing at <code>AGENTS.md</code> or the other way round, hold one block, the more complete of the two, and a root file that links out of the project is left alone and named.</li>
+        <li><strong>Leaves your writing alone</strong> — what you wrote in <code>CLAUDE.md</code>, <code>.cursorrules</code> and the other root files stays above a managed block. A rule of yours in <code>.cursor/rules/</code>, <code>.windsurf/rules/</code> or <code>.github/instructions/</code> stays there; move it into <code>.opencastle/instructions/</code> and every assistant gets it. A skill or agent of yours, or one another tool wrote — Devin, Claude Code or Copilot creating one — is kept too: <code>init</code> and <code>sync</code> move it into <code>.opencastle/skills/</code> or <code>.opencastle/agents/</code> for you. Two root files that a link makes one, such as <code>CLAUDE.md</code> pointing at <code>AGENTS.md</code> or the other way round, hold one block, the more complete of the two, and a root file that links out of the project is left alone and named.</li>
       </ol>` },
       { heading: 'Which assistants', content: `<p>The first of these that names any decides:</p>
 <ol>
-  <li><code>--ides</code>. Nothing is detected and nothing is asked about assistants. The list replaces the one <code>.opencastle/manifest.json</code> records, so the same command gives the same files on a fresh clone, a teammate's machine and CI. A target the list leaves out loses what OpenCastle generated for it: the files its compile writes, its block in a shared root file such as <code>AGENTS.md</code>, its MCP servers, its lessons rule and its memory hook. Anything else in its folders, such as a rule or skill of yours or a generated file you edited, stays. A folder that is a link loses the link, never what it points to, and a root file that links to another file is left as it is. The plan names it before <code>init</code> asks and the summary names it again; the skills and agents among it become the team's, as <code>sync</code> makes them in a kept target's folders. <code>--dry-run</code> lists each file that would go and each that would stay. The order is kept: <code>convoy</code> runs on the first of them that has a runtime.</li>
+  <li><code>--assistants</code>. Nothing is detected and nothing is asked about assistants. The list replaces the one <code>.opencastle/manifest.json</code> records, so the same command gives the same files on a fresh clone, a teammate's machine and CI. A target the list leaves out loses what OpenCastle generated for it: the files its compile writes, its block in a shared root file such as <code>AGENTS.md</code>, its MCP servers, its lessons rule and its memory hook. Anything else in its folders, such as a rule or skill of yours or a generated file you edited, stays. A folder that is a link loses the link, never what it points to, and a root file that links to another file is left as it is. The plan names it before <code>init</code> asks and the summary names it again; the skills and agents among it become the team's, as <code>sync</code> makes them in a kept target's folders. <code>--dry-run</code> lists each file that would go and each that would stay. The order is kept: <code>convoy</code> runs on the first of them that has a runtime.</li>
   <li>The assistants the manifest records, on a project already set up, with any whose config has appeared since.</li>
   <li>The <code>ides</code> of a baseline the project extends, when the project has none recorded yet. See the <a href="/docs/teams#config">config reference</a>.</li>
   <li>Detection, as above; with no assistant config at all, the editor <code>init</code> runs in, else VS Code.</li>
 </ol>
-<p><code>sync</code> compiles for the assistants the manifest records and never changes them; run <code>init --ides</code> or <code>init --customize</code> to.</p>` },
+<p><code>sync</code> compiles for the assistants the manifest records and never changes them; run <code>init --assistants</code> or <code>init --customize</code> to.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle init', desc: 'Detect, show the plan, confirm once' },
-      { cmd: 'npx opencastle init --yes --ides claude-code,codex', desc: 'Compile for Claude Code and Codex CLI, whatever else is detected' },
+      { cmd: 'npx opencastle init --yes --assistants claude-code,codex', desc: 'Compile for Claude Code and Codex CLI, whatever else is detected' },
       { cmd: 'npx opencastle init --yes', desc: 'No prompts, for CI or scripted setup' },
       { cmd: 'npx opencastle init --customize', desc: 'Pick IDEs and integrations by hand' },
     ],
@@ -115,11 +116,11 @@ const commands = [
     category: 'lifecycle',
     name: 'add',
     summary: 'Adopt an integration and recompile',
-    description: 'Adds one or more packs — a framework, database, CMS, deployment target, or team tool — to the project and recompiles so its skills and MCP configuration reach every target.',
-    usage: 'npx opencastle add <pack>...',
+    description: 'Adds one or more integrations — a framework, database, CMS, deployment target, or team tool — to the project and recompiles so their skills and MCP configuration reach every assistant. Names are the same in any case, and a typing error gets a suggestion.',
+    usage: 'npx opencastle add <integration>...',
     options: [
-      { flag: '--list', desc: 'Show every available pack' },
-      { flag: '--dry-run', desc: 'Preview without writing' },
+      { flag: '--list', desc: 'Show every integration' },
+      { flag: '--dry-run', desc: 'Show what it would add, and change nothing' },
       { flag: '--help, -h', desc: 'Show help' },
     ],
     details: [],
@@ -163,23 +164,45 @@ const commands = [
     id: 'remove',
     category: 'lifecycle',
     name: 'remove',
-    summary: 'Remove OpenCastle from this project',
-    description: 'Asks whether to keep the generated files — making them standalone so you can uninstall the package — or delete everything it created. Always previews before touching anything.',
-    usage: 'npx opencastle remove [options]',
+    summary: 'Take an integration out and recompile',
+    description: 'The opposite of <code>add</code>: takes one or more integrations out of the project and recompiles, so their skills and MCP servers leave every assistant. With no name it removes OpenCastle itself, as <a href="#uninstall"><code>uninstall</code></a> does, and takes the same options.',
+    usage: 'npx opencastle remove <integration>...',
     options: [
-      { flag: '--keep-files', desc: 'Keep generated files; drop the manifest and the memory hooks' },
-      { flag: '--all', desc: 'Delete every generated file' },
-      { flag: '--dry-run', desc: 'Preview without changing anything' },
-      { flag: '--yes', desc: 'Skip the confirmation' },
+      { flag: '--dry-run', desc: 'Show what would happen, and change nothing' },
+      { flag: '--all', desc: 'With no name: delete every generated file' },
+      { flag: '--keep-files', desc: 'With no name: keep the generated files and stop managing them' },
+      { flag: '--yes', desc: 'With no name: don\'t ask. Needs --all or --keep-files' },
       { flag: '--help, -h', desc: 'Show help' },
     ],
     details: [
-      { heading: 'What --all keeps', content: `<p>A file that also holds your writing — <code>CLAUDE.md</code>, <code>.cursorrules</code>, <code>opencode.json</code> — loses only the OpenCastle block or servers. <code>.opencastle/</code> is moved to <code>.opencastle.removed/</code>, with your conventions and lessons, for you to delete when you are sure.</p>` },
+      { heading: 'Leaving out one server', content: `<p>To keep an integration's skill and leave out its MCP server, name the server under <code>exclude</code> in <a href="/docs/teams"><code>.opencastle/config.json</code></a>: <code>"exclude": ["mcpServers/chrome-devtools"]</code>. Then run <code>npx opencastle sync</code>.</p>` },
     ],
     examples: [
-      { cmd: 'npx opencastle remove', desc: 'Ask, then remove' },
-      { cmd: 'npx opencastle remove --keep-files', desc: 'Make the files standalone' },
-      { cmd: 'npx opencastle remove --all --dry-run', desc: 'See exactly what a full delete would remove' },
+      { cmd: 'npx opencastle remove supabase', desc: 'Remove one integration' },
+      { cmd: 'npx opencastle remove chrome-devtools --dry-run', desc: 'See what would go' },
+    ],
+  },
+  {
+    id: 'uninstall',
+    category: 'lifecycle',
+    name: 'uninstall',
+    summary: 'Remove OpenCastle from this project',
+    description: 'Shows what goes and what stays, then asks whether to delete the generated files or to keep them and stop managing them. Your own text, skills and agents stay either way.',
+    usage: 'npx opencastle uninstall [options]',
+    options: [
+      { flag: '--all', desc: 'Delete every generated file' },
+      { flag: '--keep-files', desc: 'Keep the generated files and stop managing them' },
+      { flag: '--dry-run', desc: 'Show what would happen, and change nothing' },
+      { flag: '--yes', desc: 'Don\'t ask. Needs --all or --keep-files' },
+      { flag: '--help, -h', desc: 'Show help' },
+    ],
+    details: [
+      { heading: 'What --all keeps', content: `<p>A file that also holds your writing — <code>CLAUDE.md</code>, <code>.cursorrules</code>, <code>opencode.json</code> — loses only the OpenCastle block or servers. A skill or an agent of yours goes back to the folder your assistant reads it from. <code>.opencastle/</code> is moved to <code>.opencastle.removed/</code>, with your conventions and lessons, for you to delete when you are sure.</p>` },
+    ],
+    examples: [
+      { cmd: 'npx opencastle uninstall --dry-run', desc: 'See exactly what would go and what would stay' },
+      { cmd: 'npx opencastle uninstall', desc: 'Ask, then remove' },
+      { cmd: 'npx opencastle uninstall --keep-files', desc: 'Keep the files and stop managing them' },
     ],
   },
   {
@@ -380,7 +403,7 @@ const commands = [
     options: [
       { flag: '--to <dir>', desc: 'skill: a baseline or Agent Plugin directory to put it in' },
       { flag: '--from <path>', desc: 'memory: read memory files from this directory, or this one file, instead' },
-      { flag: '--force', desc: 'skill: replace a team skill with the same name' },
+      { flag: '--force', desc: 'skill: replace a team skill with the same name. memory: write a lesson again that somebody deleted' },
       { flag: '--dry-run', desc: 'Say what would be written, and write nothing' },
       { flag: '--json', desc: 'memory: one line of JSON, and exit 0 whatever happens — what the memory hook runs. An entry for another repository names it' },
       { flag: '--help, -h', desc: 'Show help' },
@@ -393,7 +416,7 @@ const commands = [
   <li><strong>VS Code</strong> (GitHub Copilot Chat) — the repository memory its agents keep for this folder, in VS Code's workspace storage, stable and Insiders. One lesson per memory file. Your user memory is about you, and is left out.</li>
   <li><strong>Codex</strong> — the blocks of <code>$CODEX_HOME/memories/MEMORY.md</code> whose directory is this repository: their reusable knowledge and failures, not the user preferences or the session list.</li>
 </ul>
-<p>Cursor keeps its memories on its own servers, and Copilot Memory lives on GitHub, so neither can be read. Memories that hold a credential, and ones already promoted, are left out, and paths in your home directory are written as <code>~</code>. Each lesson records which memory it came from, so running it again adds only what is new. A memory edited since it was promoted updates its lesson in place: the title and body change, and the category, severity and citations someone set on the lesson stay. An edited memory whose lesson was archived is left out, naming the file the lesson was merged into: change that file instead. Lessons an earlier release wrote for each edit of one memory are named, so you can archive all but the newest. When the lessons rule leaves lessons out, the output ends by saying so, as <code>sync</code> does.</p>
+<p>Cursor keeps its memories on its own servers, and Copilot Memory lives on GitHub, so neither can be read. Memories that hold a credential it recognises, and ones already promoted, are left out (no check knows every credential, so read a new lesson before you commit it), and paths in your home directory are written as <code>~</code>. Each lesson records which memory it came from, so running it again adds only what is new. A memory edited since it was promoted updates its lesson in place: the title and body change, and the category, severity and citations someone set on the lesson stay. An edited memory whose lesson was archived is left out, naming the file the lesson was merged into: change that file instead. A lesson that somebody deleted, in a review for one, isn't written again from the same memory: <code>--force</code> does that. Lessons an earlier release wrote for each edit of one memory are named, so you can archive all but the newest. When the lessons rule leaves lessons out, the output ends by saying so, as <code>sync</code> does.</p>
 <p>A session often works in more than one repository, and the assistant files every memory under the one it started in. A memory about another names it in its frontmatter, <code>repository: api</code> or <code>repository: acme/api</code>, and becomes a lesson there, not here. The name is that repository's folder, looked up in the folder this checkout is in and never followed as a path, and the repository must be set up with OpenCastle. The lesson is an uncommitted change in that checkout, for a pull request there. A memory OpenCastle cannot place, because no such folder is there, or the folder is a link or another owner's repository, is held back with the reason and written nowhere; <code>--dry-run</code> and <code>--json</code> show where each one would go. To place one by hand, run <code>npx opencastle promote memory --from &lt;memory file&gt;</code> in the repository it is about. A lesson that landed here before its memory named another repository is named, so you can delete it.</p>
 <p>You rarely run it yourself. <code>init</code> and <code>sync</code> add a hook that runs <code>promote memory --json</code> when an agent stops: on <code>SessionEnd</code> in Claude Code's <code>.claude/settings.json</code>, beside any hooks of yours, and on <code>Stop</code> in VS Code's <code>.github/hooks/opencastle.json</code>. <code>--json</code> prints one line of JSON and always exits 0, as a hook needs. <code>sync --check</code> fails when the hook is missing, and <code>remove</code> takes it back. How lessons reach the team: <a href="/docs/teams#memory">Team Memory</a>.</p>` },
     ],
@@ -537,7 +560,8 @@ Commands:
   sync        Recompile the generated config for every target
   add         Add an integration, e.g. "add supabase"
   doctor      Diagnose setup problems
-  remove      Remove OpenCastle from this project
+  remove      Take one integration out again
+  uninstall   Remove OpenCastle from this project
 
 Teams:
   explain     What every assistant here is given, and what you need to set up

@@ -463,7 +463,7 @@ export async function applyDrop(
   // Only the configs the plan names: one reached through a link is not.
   for (const id of plan.ides) {
     const rel = getMcpConfigRelPath(id)
-    if (plan.mcp.includes(rel) && (await stripManagedMcpServers(projectRoot, id, createdConfigs.has(rel), ...priorTeam(projectRoot), priorIntegrations(projectRoot))) === 'deleted') gone(rel)
+    if (plan.mcp.includes(rel) && (await stripManagedMcpServers(projectRoot, id, createdConfigs.has(rel), ...priorTeam(projectRoot), priorIntegrations(projectRoot, rel))) === 'deleted') gone(rel)
     const legacy = LEGACY_MCP_CONFIGS[id]
     if (legacy && plan.mcp.includes(legacy) && (await retireLegacyMcpConfig(projectRoot, id, createdConfigs.has(legacy), ...priorTeam(projectRoot), priorIntegrations(projectRoot))) === 'deleted') gone(legacy)
     // Gone now, or already by a run that stopped before it wrote the manifest.

@@ -1,3 +1,6 @@
+import { memoryHookPaths, memoryHookCommand, CLAUDE_SETTINGS, VSCODE_HOOK_FILE } from './memory-hooks.js'
+import { LESSON_RULES, renderLessonsRule } from './lessons-rules.js'
+import { readLessons } from './lessons.js'
 import { readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +8,7 @@ import { parse as parseToml } from 'smol-toml'
 import { readManifest } from './manifest.js'
 import { resolveStack, isEnvVarSatisfied, envFileTextFor } from './stack-config.js'
 import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars, refuseOlderCli } from './layers.js'
-import { buildLock, type Lock, priorTeam } from './lock.js'
+import { buildLock, tokensOf, type Lock, priorTeam } from './lock.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import { PLUGINS } from '../orchestrator/plugins/index.js'
 import { c } from './prompt.js'
@@ -44,6 +47,10 @@ interface ExplainReport {
   lock: Lock
   setup: Array<{ server: string; need: string; ok: boolean; how: string }>
   notes: string[]
+  /** Commands the project's own config runs on a teammate's machine. */
+  hooks: Array<{ path: string; when: string; command: string }>
+  /** Active lessons, and about what the rule that lists them costs. */
+  lessons: { count: number; tokens: number }
 }
 
 function by(from: string): string {
@@ -112,7 +119,16 @@ async function build(pkgRoot: string, projectRoot: string): Promise<ExplainRepor
     })
   }
   const notes = resolved.issues.filter((i) => i.level === 'warning').map((i) => `${i.where}: ${i.message}`)
-  return { targets, lock, setup, notes }
+  const written = memoryHookPaths(projectRoot)
+  const command = memoryHookCommand(projectRoot, manifest.version)
+  const hooks = [
+    { path: CLAUDE_SETTINGS, when: 'When a Claude Code session ends', command },
+    { path: VSCODE_HOOK_FILE, when: 'When a Copilot agent stops in VS Code', command },
+  ].filter(({ path }) => written.includes(path))
+  const { lessons } = readLessons(join(projectRoot, '.opencastle'))
+  const rule = renderLessonsRule(ides.find((id) => LESSON_RULES[id]) ?? '', lessons)
+  const active = lessons.filter((l) => l.status === 'active').length
+  return { targets, lock, setup, notes, hooks, lessons: { count: active, tokens: rule && active > 0 ? tokensOf(rule.length) : 0 } }
 }
 
 /**
@@ -160,8 +176,15 @@ function render(report: ExplainReport, all: boolean): void {
   for (const [ref, item] of ofKind('instructions')) {
     out(`    ${c.dim('•')} ${ref.slice(13)} ${c.dim(`~${item.tokens ?? 0} tokens`)} ${tag(ref, item.from, item.overrides)}`)
   }
+  if (report.lessons.count > 0) out(`    ${c.dim('•')} ${report.lessons.count} team lesson${report.lessons.count === 1 ? '' : 's'}, by title ${c.dim(`~${report.lessons.tokens} tokens more`)}`)
   if (lock.policy?.contextBudget) out(`    ${c.dim(`budget: ${lock.policy.contextBudget} tokens`)}`)
   out('')
+
+  if (report.hooks.length > 0) {
+    out(`  ${c.bold('Runs on your machine')} ${c.dim('— besides the MCP servers below')}`)
+    for (const { path, when, command } of report.hooks) out(`    ${c.dim('•')} ${when}, ${c.bold(command)} ${c.dim(`(${path}). It writes what an agent learned about this project into .opencastle/lessons/`)}`)
+    out('')
+  }
 
   // Where a prompt is a command someone types, and under which name.
   const hasClaude = report.targets.some((t) => t.id === 'claude-code')

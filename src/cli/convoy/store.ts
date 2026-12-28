@@ -1539,8 +1539,8 @@ export function migrateSchema(db: DatabaseSync, dbPath: string, fromVersion: num
         `)
       }
       if (v === 12) {
-        // The last of the "intelligence suite" (see docs/plans/2026-07-25-strategic
-        // -refactoring-plan.md, phase 4b). That pass deleted the six modules and the
+        // The last of the "intelligence suite" (the refactoring of July 2026,
+        // phase 4b). That pass deleted the six modules and the
         // config keys they exposed; these two columns outlived it, written as a
         // literal 0 and a literal null on every task insert and read by nothing.
         //

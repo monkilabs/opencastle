@@ -1,5 +1,5 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { resolve, dirname, relative } from 'node:path';
+import { resolve, dirname, join, relative } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
 import type { Manifest } from './types.js';
 import { UnreadableConfigError } from './types.js';
@@ -107,4 +107,19 @@ export function createManifest(version: string, ide: string, ides?: string[]): M
     updatedAt: new Date().toISOString(),
     commandNamespace: COMMAND_NAMESPACE,
   };
+}
+
+/** What a command says that found no setup: how to make one, or that it is run in a subfolder of a project that has one. */
+export function notSetUpHere(projectRoot: string): string {
+  const above = installAbove(projectRoot)
+  return above ? `OpenCastle is set up in ${above}, and this is a folder inside of it. Run the command there.` : 'OpenCastle is not set up here. Start with: npx opencastle init'
+}
+
+/** The nearest folder above that OpenCastle is set up in, inside the same Git repository. */
+export function installAbove(projectRoot: string): string | null {
+  for (let dir = projectRoot; !existsSync(join(dir, '.git')) && dirname(dir) !== dir; ) {
+    dir = dirname(dir)
+    if (existsSync(join(dir, '.opencastle', 'manifest.json'))) return dir
+  }
+  return null
 }

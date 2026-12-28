@@ -76,33 +76,30 @@ export function hostDisallowedBy(policy: EffectivePolicy, url: string): string |
  * Formats real tokens take. Deliberately specific: a false "you committed a
  * secret" on an ordinary value teaches people to ignore the check.
  */
-const TOKEN_FORMATS = new RegExp(
-  '^(?:' +
-    [
-      'sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}',
-      'sk_(?:live|test)_[A-Za-z0-9]{16,}',
-      'rk_(?:live|test)_[A-Za-z0-9]{16,}',
-      'whsec_[A-Za-z0-9]{24,}',
-      'gh[pousr]_[A-Za-z0-9]{30,}',
-      'github_pat_[A-Za-z0-9_]{30,}',
-      'glpat-[A-Za-z0-9_-]{20,}',
-      'npm_[A-Za-z0-9]{36}',
-      'hf_[A-Za-z0-9]{30,}',
-      'sbp_[a-f0-9]{40}',
-      'shpat_[a-f0-9]{32}',
-      'dop_v1_[a-f0-9]{64}',
-      'xox[abeprs]-[A-Za-z0-9-]{10,}',
-      'AKIA[0-9A-Z]{16}',
-      'lin_(?:api|oauth)_[A-Za-z0-9]{20,}',
-      'sntry[su]_[A-Za-z0-9+/=_-]{20,}',
-      'figd_[A-Za-z0-9_-]{20,}',
-      'ntn_[A-Za-z0-9]{20,}',
-      're_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}',
-      'AIza[0-9A-Za-z_-]{35}',
-      'eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}',
-    ].join('|') +
-    ')',
-)
+export const TOKEN_PARTS = [
+  'sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}',
+  'sk_(?:live|test)_[A-Za-z0-9]{16,}',
+  'rk_(?:live|test)_[A-Za-z0-9]{16,}',
+  'whsec_[A-Za-z0-9]{24,}',
+  'gh[pousr]_[A-Za-z0-9]{30,}',
+  'github_pat_[A-Za-z0-9_]{30,}',
+  'glpat-[A-Za-z0-9_-]{20,}',
+  'npm_[A-Za-z0-9]{36}',
+  'hf_[A-Za-z0-9]{30,}',
+  'sbp_[a-f0-9]{40}',
+  'shpat_[a-f0-9]{32}',
+  'dop_v1_[a-f0-9]{64}',
+  'xox[abeprs]-[A-Za-z0-9-]{10,}',
+  'AKIA[0-9A-Z]{16}',
+  'lin_(?:api|oauth)_[A-Za-z0-9]{20,}',
+  'sntry[su]_[A-Za-z0-9+/=_-]{20,}',
+  'figd_[A-Za-z0-9_-]{20,}',
+  'ntn_[A-Za-z0-9]{20,}',
+  're_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}',
+  'AIza[0-9A-Za-z_-]{35}',
+  'eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}',
+]
+const TOKEN_FORMATS = new RegExp(`^(?:${TOKEN_PARTS.join('|')})`)
 
 /**
  * Names that say "this value is a credential". `auth` and `key` only as whole

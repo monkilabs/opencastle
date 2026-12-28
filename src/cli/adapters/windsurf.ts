@@ -45,4 +45,4 @@ const adapter = createRulesDirAdapter({
 
 export const IDE_ID = adapter.IDE_ID
 export const IDE_LABEL = adapter.IDE_LABEL
-export const { install, update, getManagedPaths, getDoctorChecks } = adapter
+export const { install, update, getManagedPaths, getDoctorChecks, ownsFile, getSharedDirs } = adapter

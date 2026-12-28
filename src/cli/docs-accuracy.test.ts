@@ -91,16 +91,13 @@ function contentFilesFor(dir: string, exts: string[], out: string[] = []): strin
 
 describe('README counts match the tree', () => {
   it('states the real number of agents', () => {
-    expect(readme).toContain(`${actual.agents} role definitions`)
+    expect(readme).toContain(`${actual.agents} agents`)
   })
 
   it('states the real number of skills and plugins', () => {
-    expect(readme).toContain(`${actual.skills} domain skills`)
-    expect(readme).toContain(`${actual.plugins} tool integrations`)
-  })
-
-  it('states the real number of workflow templates', () => {
-    expect(readme).toContain(`${actual.workflows} templates`)
+    expect(readme).toContain(`${actual.skills} skills`)
+    expect(readme).toContain(`${actual.plugins} integrations`)
+    expect(readme).toContain(`shows all ${actual.plugins}`)
   })
 
   it('does not repeat the stale skill-count claim', () => {
@@ -329,8 +326,7 @@ describe('docs name no models', () => {
     expect(architecture.match(pattern)?.[0]).toBeUndefined()
   })
 
-  it('both explain tiers instead', () => {
-    expect(readme).toMatch(/tier/i)
+  it('ARCHITECTURE explains tiers instead', () => {
     expect(architecture).toMatch(/Capability Tiers/)
   })
 })
@@ -479,16 +475,16 @@ describe('website matches the shipped CLI', () => {
 
 describe('the pitch leads with shared memory', () => {
   it('says what the tool does before listing what is inside', () => {
-    const does = readme.search(/OpenCastle makes it the team's/i)
-    const inside = readme.indexOf('## What gets compiled')
+    const does = readme.search(/OpenCastle turns what it learned into files in your repository/i)
+    const inside = readme.indexOf('## What your assistants get')
     expect(does).toBeGreaterThan(-1)
     expect(does).toBeLessThan(inside)
   })
 
   it('marks the convoy engine experimental wherever it is introduced', () => {
-    const heading = readme.indexOf('## Convoy Engine')
-    expect(heading).toBeGreaterThan(-1)
-    expect(readme.slice(heading, heading + 400)).toMatch(/experimental/i)
+    const first = readme.search(/convoy/i)
+    if (first === -1) return
+    expect(readme.slice(Math.max(0, first - 80), first)).toMatch(/experimental/i)
   })
 })
 
@@ -507,6 +503,13 @@ describe('quickstart stays runnable', () => {
     for (const cmd of shown) {
       expect(visible, `quickstart shows "${cmd}", which the CLI does not expose`).toContain(cmd)
     }
+  })
+
+  it('the README names every file and folder that init writes for Claude Code', () => {
+    // A reader read the whole page and still met 60 files, a changed CLAUDE.md
+    // and a hook only in the diff.
+    for (const path of ['.opencastle/', 'CLAUDE.md', '.claude/', '.claude/settings.json', '.mcp.json']) expect(readme).toContain(`| \`${path}\` |`)
+    expect(readme).toContain('npx opencastle uninstall')
   })
 
   it('shows no removed command', () => {

@@ -380,6 +380,7 @@ export async function detectRepoInfo(projectRoot: string): Promise<RepoInfo> {
 
   // ── 4. Detect from package.json deps ────────────────────────
   await detectFromPackageJson(projectRoot, info);
+  await dropUnusedTestRunners(projectRoot, info);
 
   // ── 4b. Scan workspace packages in monorepos ────────────────
   if (info.monorepo) {
@@ -545,6 +546,25 @@ async function checkFiles(root: string, files: string[]): Promise<string[]> {
     }
   }
   return found;
+}
+
+/**
+ * A test runner that is installed and never run, taken out again. The compiled
+ * facts said "Testing: vitest" beside a test command that was `node --test`,
+ * and an agent wrote its tests for the wrong one. Only where the project's test
+ * command is Node's own runner, and neither a script nor a config names the
+ * other.
+ */
+async function dropUnusedTestRunners(projectRoot: string, info: RepoInfoInternal): Promise<void> {
+  let scripts: Record<string, string>
+  try {
+    scripts = (JSON.parse(await readFile(resolve(projectRoot, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}
+  } catch {
+    return
+  }
+  if (!/\bnode\b.*\s--test\b/.test(scripts.test ?? '')) return
+  const all = Object.values(scripts).join('\n')
+  info.testing = info.testing.filter((tool) => !['vitest', 'jest'].includes(tool) || all.includes(tool) || info.configFiles.some((file) => file.startsWith(tool)))
 }
 
 type CategoryKey = 'frameworks' | 'databases' | 'cms' | 'deployment' | 'testing' | 'cicd' | 'styling' | 'auth' | 'services' | 'pm' | 'notifications' | 'codeHosts';

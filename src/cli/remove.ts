@@ -1,7 +1,7 @@
 import { resolve, relative, dirname } from 'node:path'
 import { unlink, readFile, rename } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
-import { readManifest } from './manifest.js'
+import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { installAbove, notSetUpHere, readManifest } from './manifest.js'
 import { removeDirIfExists } from './copy.js'
 import { removeGitignoreBlock, predictGitignoreStrip, LOCAL_DIRS } from './gitignore.js'
 import { confirm, select, closePrompts, c } from './prompt.js'
@@ -10,7 +10,8 @@ import { LESSON_RULES } from './lessons-rules.js'
 import { stripManagedBlockFromFile, predictStripFile } from './managed-block.js'
 import { resolveManagedPaths, ownerOf, removeOwnedFiles, pruneEmptyDirs } from './managed-paths.js'
 import { stripManagedMcpServers, getMcpConfigRelPath, willKeepSomethingAfterStrip, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
-import { priorTeam, priorIntegrations } from './lock.js'
+import { priorTeam, priorIntegrations, readLock } from './lock.js'
+import { adoptForeignAgents, adoptForeignSkills, agentFolders, foreignAgents, foreignSkills, skillFolders } from './foreign-skills.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import type { CliContext, IdeChoice } from './types.js'
 import { whyLeftAlone } from './unreadable-report.js'
@@ -27,16 +28,22 @@ import { parseMcpConfigText } from './mcp-file.js'
  */
 
 const REMOVE_HELP = `
-  npx opencastle remove [options]
+  npx opencastle remove <integration>...
 
-  Remove OpenCastle from this project. Asks whether to keep the generated
-  files (so they become standalone) or delete everything.
+  Remove an integration from this project and recompile the generated config.
+
+  Examples:
+    npx opencastle remove supabase
+    npx opencastle remove chrome-devtools --dry-run
+
+  To remove OpenCastle itself: npx opencastle uninstall. "remove" with no name
+  does that too, and then takes its options:
 
   Options:
-    --keep-files    Keep generated files; drop the manifest and the memory hooks
     --all           Delete every generated file
-    --dry-run       Preview without changing anything
-    --yes           Skip the confirmation prompt
+    --keep-files    Keep the generated files and stop managing them
+    --dry-run       Show what would happen, and change nothing
+    --yes           Don't ask. Needs --all or --keep-files
     --help, -h      Show this help
 `
 
@@ -111,7 +118,7 @@ async function previewCoOwned(
       const parsed = parseMcpConfigText(await readFile(abs, 'utf8'), p)
       // Captured before the predicate runs — it edits `parsed` in place.
       const untouched = JSON.stringify(parsed)
-      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
+      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot), priorIntegrations(projectRoot, p))
       tookAnything = JSON.stringify(parsed) !== untouched
     } catch {
       // Unreadable JSON is left alone entirely, so it certainly survives.
@@ -151,20 +158,67 @@ function parkedDirFor(projectRoot: string): string {
   return parked
 }
 
-export default async function remove({ args }: CliContext): Promise<void> {
+export default async function remove({ pkgRoot, args }: CliContext): Promise<void> {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(REMOVE_HELP)
     return
   }
+  // `remove stripe` ignored the name and began to uninstall everything, with
+  // "keep the files" as the first answer: one Enter too many lost the manifest.
+  const names = args.filter((a) => !a.startsWith('-'))
+  if (names.length > 0) {
+    const { removeIntegrations } = await import('./add.js')
+    await removeIntegrations({ pkgRoot, args }, names)
+    return
+  }
+  await removeOpenCastle(args)
+}
 
+/** The skills and agents of the team's own, and where each goes back to once OpenCastle no longer compiles it. */
+interface OwnWork {
+  from: string
+  to: string
+}
+
+/**
+ * What the team wrote stays with the assistants that read it. `init` and `sync`
+ * keep a skill or an agent somebody made with their own assistant, by moving it
+ * into `.opencastle/` and compiling it from there; removing the compiled
+ * folders whole then took it away from the assistant that had it before
+ * OpenCastle came.
+ */
+function ownWork(projectRoot: string, framework: readonly string[]): OwnWork[] {
+  const out: OwnWork[] = []
+  const list = (dir: string): string[] => {
+    try {
+      return readdirSync(resolve(projectRoot, dir)).sort()
+    } catch {
+      return []
+    }
+  }
+  for (const folder of skillFolders(framework)) {
+    for (const name of list('.opencastle/skills')) {
+      if (existsSync(resolve(projectRoot, '.opencastle/skills', name, 'SKILL.md'))) out.push({ from: `.opencastle/skills/${name}`, to: `${folder}/${name}` })
+    }
+  }
+  // As written, so only into the folder whose assistant reads that format.
+  const agents = agentFolders(framework).find((folder) => folder === '.claude/agents') ?? agentFolders(framework)[0]
+  if (agents) {
+    for (const file of list('.opencastle/agents')) {
+      if (file.endsWith('.agent.md')) out.push({ from: `.opencastle/agents/${file}`, to: `${agents}/${agents === '.claude/agents' ? file.replace(/\.agent\.md$/, '.md') : file}` })
+    }
+  }
+  return out
+}
+
+export async function removeOpenCastle(args: readonly string[]): Promise<void> {
   const projectRoot = process.cwd()
   const dryRun = args.includes('--dry-run')
   const assumeYes = args.includes('--yes')
 
   const manifest = await readManifest(projectRoot)
   if (!manifest) {
-    console.error(`\n  ${c.red('✗')} No OpenCastle installation found here.`)
-    console.error(`  ${c.dim('Run')} ${c.cyan('opencastle')} ${c.dim('to see project status.')}\n`)
+    console.error(`\n  ${c.red('✗')} ${installAbove(projectRoot) ? notSetUpHere(projectRoot) : "OpenCastle isn't set up here, so there is nothing to remove."}\n`)
     process.exit(1)
   }
 
@@ -172,16 +226,28 @@ export default async function remove({ args }: CliContext): Promise<void> {
   if (args.includes('--all')) mode = 'all'
   else if (args.includes('--keep-files')) mode = 'keep-files'
 
+  if (!mode && assumeYes) {
+    console.error(`\n  ${c.red('✗')} --yes needs to know what happens to the generated files. Add --all to delete them, or --keep-files to keep them.\n`)
+    closePrompts()
+    process.exit(1)
+  }
+  // Nothing happens, so nothing is asked: the fuller of the two is shown.
+  const bothPossible = !mode && dryRun
+  if (bothPossible) mode = 'all'
+
+  if (!mode && !process.stdin.isTTY && args.length === 0) {
+    console.log(`  ${c.dim('Without a terminal, say what happens to the generated files: --all deletes them, --keep-files keeps them. --dry-run shows both.')}`)
+  }
   if (!mode) {
     const answer = await select('What should happen to the generated files?', [
       {
-        label: 'Keep them (make them standalone)',
-        hint: 'removes the manifest only — you can then uninstall the package',
+        label: 'Keep them, and stop managing them',
+        hint: 'removes the manifest and the memory hook',
         value: 'keep-files',
       },
       {
-        label: 'Delete everything OpenCastle created',
-        hint: 'cannot be undone',
+        label: 'Delete them',
+        hint: 'your own text, skills and agents stay, and .opencastle/ is kept under another name',
         value: 'all',
       },
     ])
@@ -227,7 +293,24 @@ export default async function remove({ args }: CliContext): Promise<void> {
   const legacyManifestPath = resolve(projectRoot, '.opencastle.json')
   const hasLegacy = existsSync(legacyManifestPath)
 
-  console.log(`\n  🏰 ${c.bold('OpenCastle remove')}\n`)
+  console.log(`\n  🏰 ${c.bold('Remove OpenCastle')}\n`)
+
+  // Somebody's own skills and agents: those that `.opencastle/` holds already,
+  // and those that still lie only in a folder about to go.
+  // An install older than the lock has no record of what it wrote. There only
+  // an agent under a name OpenCastle never gives is surely somebody's.
+  const lock = readLock(projectRoot)
+  const known = new Set(Object.keys(lock?.content ?? {}))
+  const foreign = {
+    skills: mode === 'all' && lock ? foreignSkills(projectRoot, skillFolders(frameworkPaths), known) : [],
+    agents: mode === 'all' ? foreignAgents(projectRoot, agentFolders(frameworkPaths), known).filter((a) => lock || !a.from.endsWith('.agent.md')) : [],
+  }
+  const claudeAgents = agentFolders(frameworkPaths).includes('.claude/agents')
+  const own: OwnWork[] = mode !== 'all' ? [] : [
+    ...ownWork(projectRoot, frameworkPaths),
+    ...skillFolders(frameworkPaths).flatMap((folder) => foreign.skills.map((s) => ({ from: `.opencastle/skills/${s.name}`, to: `${folder}/${s.name}` }))),
+    ...foreign.agents.map((a) => ({ from: `.opencastle/agents/${a.name}.agent.md`, to: claudeAgents ? `.claude/agents/${a.name}.md` : a.from })),
+  ]
 
   // The memory hook runs OpenCastle, which this is the step before uninstalling,
   // so it goes in both modes; the lessons rules are text, and stay with the files.
@@ -240,7 +323,7 @@ export default async function remove({ args }: CliContext): Promise<void> {
     console.log('\n  Every generated file stays exactly where it is.')
     console.log(`  Afterwards: ${c.bold('npm uninstall opencastle')}\n`)
   } else {
-    console.log(`  ${c.bold('Deleted')}\n`)
+    console.log(`  ${c.bold('Will be deleted')}\n`)
     for (const p of [...frameworkPaths, ...customizablePaths]) {
       // A directory shared with the user — `.github/prompts/` — loses only ours.
       const shared = ownerOf(adapters, p, projectRoot) ? c.dim(' — only the files OpenCastle wrote') : ''
@@ -287,11 +370,16 @@ export default async function remove({ args }: CliContext): Promise<void> {
         console.log(`    ${c.yellow('~')} ${c.dim(e.path)} ${c.dim(`— removes ${e.note}`)}`)
       }
     }
+    if (own.length > 0) {
+      console.log(`\n  ${c.bold('Yours, and stays')}\n`)
+      for (const { to } of own) console.log(`    ${c.green('=')} ${to}`)
+    }
     console.log()
   }
 
   if (dryRun) {
-    console.log(`  ${c.dim('[dry-run] Nothing was changed.')}\n`)
+    if (bothPossible) console.log(`  ${c.dim('That is --all. With --keep-files every generated file stays, and only the manifest and the memory hook go.')}`)
+    console.log(`  ${c.dim('Nothing was changed.')}\n`)
     closePrompts()
     return
   }
@@ -318,11 +406,16 @@ export default async function remove({ args }: CliContext): Promise<void> {
     // reporting as installed under a heading that said otherwise.
     if (hasLegacy) await unlink(legacyManifestPath).catch(() => {})
     stripMemoryHooks(projectRoot)
-    console.log(`\n  ${c.green('✓')} Files are now standalone.`)
+    console.log(`\n  ${c.green('✓')} The files are yours now. OpenCastle no longer changes them.`)
     console.log(`  You can uninstall: ${c.bold('npm uninstall opencastle')}\n`)
     closePrompts()
     return
   }
+
+  // Made the team's first, as `sync` does, so that a file nobody has compiled
+  // yet is saved with the rest.
+  adoptForeignSkills(projectRoot, foreign.skills)
+  adoptForeignAgents(projectRoot, foreign.agents)
 
   let removed = 0
   const parents = new Set<string>()
@@ -374,7 +467,7 @@ export default async function remove({ args }: CliContext): Promise<void> {
       ide,
       createdConfigs.has(getMcpConfigRelPath(ide)),
       ...priorTeam(projectRoot),
-      priorIntegrations(projectRoot),
+      priorIntegrations(projectRoot, getMcpConfigRelPath(ide)),
     )
     if (outcome === 'deleted') removed++
     else if (outcome === 'stripped') stripped++
@@ -441,6 +534,16 @@ export default async function remove({ args }: CliContext): Promise<void> {
     removed++
   }
 
+  if (keptDir) {
+    for (const { from, to } of own) {
+      const source = resolve(projectRoot, from.replace(/^\.opencastle/, () => keptDir as string))
+      const target = resolve(projectRoot, to)
+      if (!existsSync(source) || existsSync(target)) continue
+      mkdirSync(dirname(target), { recursive: true })
+      cpSync(source, target, { recursive: true })
+    }
+  }
+
   if (hasLegacy) {
     await unlink(legacyManifestPath)
     removed++
@@ -483,7 +586,7 @@ export default async function remove({ args }: CliContext): Promise<void> {
   }
   if (keptDir) {
     console.log(
-      `  ${c.dim('Your conventions and lessons are in')} ${c.bold(keptDir)}${c.dim(' — delete it when you are sure.')}`,
+      `  ${c.dim('Your conventions and lessons are in')} ${c.bold(`${keptDir}/`)}${c.dim(' — delete it when you are sure.')}`,
     )
   }
   console.log(`  You can uninstall: ${c.bold('npm uninstall opencastle')}\n`)

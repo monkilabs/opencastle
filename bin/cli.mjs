@@ -74,11 +74,12 @@ const args = expandEqualsForm(rawArgs)
 // command given it is refused rather than run as if it had not been.
 const GLOBAL_FLAGS = ['--help', '-h', '--debug']
 const COMMAND_FLAGS = {
-  init: ['--allow-downgrade', '--customize', '--dry-run', '--dryRun', '--ides', '--reconfigure', '--yes', '-y'],
+  init: ['--allow-downgrade', '--assistants', '--customize', '--dry-run', '--dryRun', '--ides', '--nested', '--reconfigure', '--yes', '-y'],
   sync: ['--allow-downgrade', '--check', '--dry-run', '--dryRun', '--force', '--json', '--reconfigure', '--yes'],
   update: ['--allow-downgrade', '--check', '--dry-run', '--dryRun', '--force', '--json', '--reconfigure', '--yes'],
   doctor: [],
   remove: ['--all', '--dry-run', '--keep-files', '--yes'],
+  uninstall: ['--all', '--dry-run', '--keep-files', '--yes'],
   add: ['--dry-run', '--list'],
   review: ['--base', '--markdown', '--json'],
   explain: ['--all', '--json'],
@@ -125,8 +126,9 @@ const HELP = `
     init        Set up this project (detects your stack and existing config)
     sync        Recompile the generated config for every target
     add         Add an integration, e.g. "add supabase"
+    remove      Remove an integration, e.g. "remove supabase"
     doctor      Diagnose setup problems
-    remove      Remove OpenCastle from this project
+    uninstall   Remove OpenCastle from this project; your own files stay
 
   Teams:
     explain     What every assistant here is given, and what you need to set up
@@ -159,6 +161,7 @@ const VISIBLE = {
   add: () => import('../dist/cli/add.js'),
   doctor: () => import('../dist/cli/doctor.js'),
   remove: () => import('../dist/cli/remove.js'),
+  uninstall: () => import('../dist/cli/uninstall.js'),
   convoy: () => import('../dist/cli/convoy-cmd.js'),
   explain: () => import('../dist/cli/explain.js'),
   review: () => import('../dist/cli/review.js'),
@@ -203,6 +206,19 @@ const REPLACED = {
   // Agents logged every session by hand; it never happened consistently, and
   // a record nobody can rely on is worse than none. Convoy runs log themselves.
   log: null,
+}
+
+/** Words people try for something that has another name here. */
+const MEANT = {
+  status: 'npx opencastle',
+  list: 'npx opencastle add --list',
+  integrations: 'npx opencastle add --list',
+  version: 'npx opencastle --version',
+  setup: 'npx opencastle init',
+  install: 'npx opencastle init',
+  upgrade: 'npx opencastle@latest sync',
+  check: 'npx opencastle sync --check',
+  delete: 'npx opencastle uninstall',
 }
 
 const commands = { ...VISIBLE, ...HIDDEN }
@@ -259,8 +275,12 @@ if (!commands[command]) {
     }
     process.exit(1)
   }
+  const { nearest } = await import('../dist/cli/nearest.js')
+  const close = nearest(command, [...Object.keys(VISIBLE), ...Object.keys(MEANT)])
+  const meant = MEANT[command] ?? (close && (MEANT[close] ?? `npx opencastle ${close}`))
   console.error(`\n  Unknown command: ${command}`)
-  console.error(`  Run "opencastle --help" for usage.\n`)
+  if (meant) console.error(`  Did you mean: ${meant}`)
+  console.error(`  All commands: npx opencastle --help\n`)
   process.exit(1)
 }
 
@@ -271,6 +291,9 @@ const stray = unknownFlag(command, args)
 if (stray) {
   const known = [...COMMAND_FLAGS[command], ...GLOBAL_FLAGS].sort()
   console.error(`\n  ✗ Unknown option for "${command}": ${stray}`)
+  const { nearest } = await import('../dist/cli/nearest.js')
+  const close = nearest(stray, known.filter((flag) => flag.startsWith('--')))
+  if (close) console.error(`  Did you mean ${close}?`)
   if (stray === '--version' || stray === '-v') console.error('  For the version, put it first: opencastle --version')
   console.error(`  Accepts: ${known.join(' ')}`)
   console.error(`  Run "opencastle ${command} --help" for what each one does.\n`)

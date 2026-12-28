@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { LESSONS_DIR, readLessons } from './lessons.js'
 import { readManifest } from './manifest.js'
 import { resolveStack } from './stack-config.js'
 import { resolveSources, materialize, hasErrors, formatIssues, refuseOlderCli } from './layers.js'
@@ -417,6 +418,39 @@ async function headLock(pkgRoot: string, projectRoot: string): Promise<{ lock: L
   }
 }
 
+/**
+ * Lessons that came, changed or went since the base. They are in no lock, and
+ * every assistant loads their titles before every task, so a review that left
+ * them out said "no change" to a pull request that was nothing but lessons.
+ */
+export function lessonLines(projectRoot: string, ref: string): ReviewLine[] {
+  const show = (path: string): string | null => {
+    try {
+      return execFileSync('git', ['show', `${ref}:./${path}`], { cwd: projectRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    } catch {
+      return null
+    }
+  }
+  const dir = `.opencastle/${LESSONS_DIR}`
+  let before: string[] = []
+  try {
+    before = execFileSync('git', ['ls-tree', '--name-only', ref, `${dir}/`], { cwd: projectRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\n').filter((p) => p.endsWith('.md')).map((p) => p.slice(p.lastIndexOf('/') + 1))
+  } catch {
+    // Nothing at the base.
+  }
+  const now = new Map(readLessons(join(projectRoot, '.opencastle')).lessons.map((l) => [l.file, l]))
+  const lines: ReviewLine[] = []
+  const add = (text: string): void => void lines.push({ section: 'content', text, level: 'review' })
+  for (const [file, lesson] of now) {
+    const old = show(`${dir}/${file}`)
+    if (old === null) add(`New lesson, for every assistant: “${lesson.title}” (${dir}/${file})`)
+    else if (old.replace(/\r\n/g, '\n') !== readFileSync(join(projectRoot, dir, file), 'utf8').replace(/\r\n/g, '\n')) add(`Changed lesson: “${lesson.title}” (${dir}/${file})`)
+  }
+  for (const file of before) if (!now.has(file)) lines.push({ section: 'content', text: `Lesson removed: ${file}`, level: 'info' })
+  return lines
+}
+
 export function defaultBase(env: NodeJS.ProcessEnv = process.env): string {
   if (env.GITHUB_ACTIONS === 'true' && env.GITHUB_BASE_REF) return `origin/${env.GITHUB_BASE_REF}`
   return 'HEAD'
@@ -439,7 +473,7 @@ export default async function review({ pkgRoot, args }: CliContext): Promise<voi
   try {
     const before = lockAtRef(projectRoot, base)
     const { lock, stale } = await headLock(pkgRoot, projectRoot)
-    report = { base, firstLock: before === null, lines: diffLocks(before, lock), staleLock: stale }
+    report = { base, firstLock: before === null, lines: [...diffLocks(before, lock), ...lessonLines(projectRoot, base)], staleLock: stale }
   } catch (err) {
     console.error(`\n  ${c.red('✗')} Cannot review: ${(err as Error).message}\n`)
     process.exit(1)

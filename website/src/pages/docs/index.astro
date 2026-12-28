@@ -26,10 +26,10 @@ const pages = [
   {
     href: '/docs/cli',
     title: 'CLI Reference',
-    description: 'Complete reference for every opencastle command — init, sync, add, doctor, remove, the team commands explain, review, ci, baseline, plugin, promote and fleet, and the experimental convoy namespace.',
+    description: 'Complete reference for every opencastle command — init, sync, add, doctor, remove, uninstall, the team commands explain, review, ci, baseline, plugin, promote and fleet, and the experimental convoy namespace.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
     sidebarIcon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
-    badge: '13 commands',
+    badge: '14 commands',
   },
   {
     href: '/docs/teams',
@@ -167,7 +167,7 @@ const pages = [
               <div>
                 <p class="quickstart__label">Confirm what it found</p>
                 <p class="quickstart__desc">It reads your repository first &mdash; which assistants already have config, which framework, database, and test runner you use &mdash; shows the plan, and asks once: <em>Set this up? [Y/n]</em>. <code class="quickstart__code">--yes</code> accepts without asking. Prefer to choose by hand? <code class="quickstart__code">npx opencastle init --customize</code>.</p>
-                <p class="quickstart__desc">Root files you wrote &mdash; <code class="quickstart__code">CLAUDE.md</code>, <code class="quickstart__code">.cursorrules</code>, <code class="quickstart__code">AGENTS.md</code>, <code class="quickstart__code">copilot-instructions.md</code> &mdash; keep your content above a managed block. A file of yours inside a directory OpenCastle generates, such as <code class="quickstart__code">.cursor/rules/</code> or <code class="quickstart__code">.claude/agents/</code>, is named by <code class="quickstart__code">init</code> and removed by the next <code class="quickstart__code">sync</code>: move it into <code class="quickstart__code">.opencastle/</code> and it is compiled for every assistant. A skill another tool wrote there is kept: <code class="quickstart__code">sync</code> moves it into <code class="quickstart__code">.opencastle/skills/</code> for you.</p>
+                <p class="quickstart__desc">Root files you wrote &mdash; <code class="quickstart__code">CLAUDE.md</code>, <code class="quickstart__code">.cursorrules</code>, <code class="quickstart__code">AGENTS.md</code>, <code class="quickstart__code">copilot-instructions.md</code> &mdash; keep your content above a managed block. A rule of yours in <code class="quickstart__code">.cursor/rules/</code>, <code class="quickstart__code">.windsurf/rules/</code> or <code class="quickstart__code">.github/instructions/</code> stays there; move it into <code class="quickstart__code">.opencastle/instructions/</code> and every assistant gets it. A skill or an agent of yours is moved into <code class="quickstart__code">.opencastle/</code> for you, and compiled for every assistant.</p>
               </div>
             </div>
           </div>
@@ -364,7 +364,7 @@ const pages = [
               <span class="quickstart__num">&bull;</span>
               <div>
                 <p class="quickstart__label">Recompile</p>
-                <p class="quickstart__desc"><code class="quickstart__code">npx opencastle sync</code> regenerates every target from source. Your customizations in <code class="quickstart__code">.opencastle/</code> are kept, and so is your content above the managed block of a root file such as <code class="quickstart__code">CLAUDE.md</code>. A file added by hand inside a generated directory, such as <code class="quickstart__code">.cursor/rules/</code>, is removed &mdash; put it in <code class="quickstart__code">.opencastle/</code> and it is compiled for every assistant.</p>
+                <p class="quickstart__desc"><code class="quickstart__code">npx opencastle sync</code> regenerates every target from source. Your customizations in <code class="quickstart__code">.opencastle/</code> are kept, and so is your content above the managed block of a root file such as <code class="quickstart__code">CLAUDE.md</code>. A file added by hand to a directory that only OpenCastle writes, such as <code class="quickstart__code">.claude/commands/oc/</code>, is removed &mdash; put it in <code class="quickstart__code">.opencastle/</code> and it is compiled for every assistant.</p>
               </div>
             </div>
             <div class="quickstart__step">

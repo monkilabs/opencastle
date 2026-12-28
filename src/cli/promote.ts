@@ -5,6 +5,7 @@ import { checkSkill } from './agent-plugin.js'
 import { LESSONS_DIR, newLessonId, newestFirst, readLessons, renderLesson, today, type Lesson } from './lessons.js'
 import { lessonsRuleOverflow, lessonsRuleOverflowNotice, manifestIdes, refreshLessons } from './lessons-rules.js'
 import { recordedIn, routeMemory, throughLink } from './memory-routes.js'
+import { turnedDown } from './turned-down.js'
 import { home, memoryKey, readMemoryDir, readRepositoryMemory, tilde, type MemoryCandidate, type MemorySource } from './memory-sources.js'
 import { scanForSecrets } from './secret-scan.js'
 import { getOrchestratorRoot } from './copy.js'
@@ -64,6 +65,7 @@ const HELP = `
     --from <path>   memory: read memory files from this directory, or this
                     one file, instead
     --force         skill: replace a team skill with the same name
+                    memory: write a lesson again that somebody deleted
     --dry-run       Say what would be written, and write nothing
     --json          memory: one line of JSON and exit 0, as the assistants'
                     memory hooks run it; an entry for another repository
@@ -431,6 +433,7 @@ function promoteMemory(args: string[], dryRun: boolean): void {
       ? []
       : here.lessons.filter((l) => l.status === 'active' && l.source && (from ? l.source === source : memoryKey(l.source) === memoryKey(source)))
   const report = emptyReport()
+  const declined = turnedDown(projectRoot)
 
   if (!json) console.log(`\n  🏰 ${c.bold('Promote memory')}`)
   for (const source of sources) {
@@ -454,6 +457,10 @@ function promoteMemory(args: string[], dryRun: boolean): void {
       const plan = to.plans.get(memory) ?? { kind: 'new' }
       if (plan.kind === 'archived') {
         skipped.push({ memory: label, why: `${archivedWhy(plan.lesson)}${repository ? `, in ${tilde(to.root)}` : ''}`, repository })
+        continue
+      }
+      if (plan.kind === 'new' && to === here && !from && !args.includes('--force') && declined.has(memoryKey(memory.source))) {
+        skipped.push({ memory: label, why: 'its lesson was deleted here. To write it again, add --force' })
         continue
       }
       let file: string | undefined
@@ -492,6 +499,7 @@ function promoteMemory(args: string[], dryRun: boolean): void {
         to.changed = true
         ;(plan.kind === 'update' ? rewrote : wrote).push({ lesson: shownIn(to, file), memory: label, repository })
       }
+      if (to === here && !from && file && !dryRun) declined.note(memoryKey(memory.source), file)
       if (repository && file) {
         const of = shownIn(to, file)
         strays.push(...strayFrom(candidate).map((lesson) => ({ lesson, of, repository })))
@@ -536,6 +544,7 @@ function promoteMemory(args: string[], dryRun: boolean): void {
       }
     }
     if (here.changed) refreshLessons(customizations)
+    declined.save()
   }
 
   if (json) {

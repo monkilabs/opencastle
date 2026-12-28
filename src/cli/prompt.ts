@@ -356,10 +356,20 @@ export async function confirm(
   const answer = await nextLine(`  ${message} ${hint} `);
 
   if (!answer.trim()) {
-    if (onEndOfInput === 'refuse' && stdinIsExhausted()) return false;
+    if (onEndOfInput === 'refuse' && stdinIsExhausted()) {
+      _unanswered = true;
+      return false;
+    }
     return defaultYes;
   }
   return answer.trim().toLowerCase().startsWith('y');
+}
+
+let _unanswered = false;
+
+/** True when the last question that needed an answer got none, which is not a "no". */
+export function wentUnanswered(): boolean {
+  return _unanswered;
 }
 
 /** True when stdin has closed and nothing is queued — nobody is going to answer. */
