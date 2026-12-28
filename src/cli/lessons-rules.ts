@@ -74,7 +74,7 @@ const HEADER = [
   '',
   '# Team lessons',
   '',
-  'What agents on this team confirmed the hard way, each reviewed in a pull request.',
+  'What agents on this team confirmed the hard way. They are reviewed in pull requests, like code.',
   'Before a task, open the lessons that touch it.',
   '',
 ]

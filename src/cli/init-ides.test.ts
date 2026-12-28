@@ -158,9 +158,9 @@ describe.skipIf(!built)('init --ides', () => {
   it('refuses an id no adapter has, naming every valid one, and writes nothing', () => {
     write(project, { 'CLAUDE.md': '# mine\n' })
     const before = files(project)
-    const r = run(project, 'init', '--yes', '--ides', 'claude-code,copilot')
+    const r = run(project, 'init', '--yes', '--ides', 'claude-code,notepad')
     expect(r.code).toBe(1)
-    expect(r.err).toContain('"copilot"')
+    expect(r.err).toContain('"notepad"')
     for (const id of VALID_IDES) expect(r.err).toContain(id)
     expect(files(project)).toEqual(before)
     expect(readFileSync(join(project, 'CLAUDE.md'), 'utf8')).toBe('# mine\n')

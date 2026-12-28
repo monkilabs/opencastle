@@ -20,6 +20,17 @@ export function isIdeId(id: string): id is IdeChoice {
   return VALID_IDES.includes(id)
 }
 
+/** Names people know an assistant by, beside its id. */
+const ALIASES: Readonly<Record<string, IdeChoice>> = {
+  claude: 'claude-code',
+  copilot: 'vscode',
+  'github-copilot': 'vscode',
+  'vs-code': 'vscode',
+  'codex-cli': 'codex',
+  devin: 'windsurf',
+  gemini: 'antigravity',
+}
+
 /** The ids, as the error for a wrong one lists them. */
 function validIds(): string {
   return VALID_IDES.join(', ')
@@ -36,18 +47,20 @@ export function parseIdesFlag(args: readonly string[]): { ides: IdeChoice[] } | 
   let seen = false
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') break
-    if (args[i] !== '--ides') continue
+    if (args[i] !== '--ides' && args[i] !== '--assistants') continue
+    const flag = args[i]
     seen = true
     const value = args[i + 1]
     if (value === undefined || value.startsWith('-')) {
-      return { error: `--ides needs a comma-separated list of assistant ids, e.g. --ides claude-code,codex. The ids are ${validIds()}` }
+      return { error: `${flag} needs a comma-separated list of assistants, e.g. ${flag} claude-code,codex. They are ${validIds()}` }
     }
     for (const raw of value.split(',')) {
-      const id = raw.trim()
-      if (id === '') continue
+      const given = raw.trim()
+      if (given === '') continue
+      const id: string = ALIASES[given.toLowerCase()] ?? given
       if (!isIdeId(id)) {
         const hint = nearest(id, VALID_IDES, { ignoreCase: true })
-        return { error: `--ides names "${id}", which is not an assistant id${hint ? ` (did you mean "${hint}"?)` : ''}. The ids are ${validIds()}` }
+        return { error: `${flag} names "${id}", which is no assistant OpenCastle knows${hint ? ` (did you mean "${hint}"?)` : ''}. They are ${validIds()}` }
       }
       if (!ides.includes(id)) ides.push(id)
     }
@@ -55,7 +68,7 @@ export function parseIdesFlag(args: readonly string[]): { ides: IdeChoice[] } | 
   }
   if (!seen) return null
   if (ides.length === 0) {
-    return { error: `--ides names no assistant. The ids are ${validIds()}` }
+    return { error: `--ides names no assistant. They are ${validIds()}` }
   }
   return { ides }
 }

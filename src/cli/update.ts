@@ -1,5 +1,5 @@
 import { isAbsolute, resolve, relative, join, dirname } from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { readFile, mkdir, writeFile, unlink, copyFile, readdir, rm } from 'node:fs/promises'
 import { readManifest, writeManifest, manifestMeaning } from './manifest.js'
 import { multiselect, confirm, closePrompts, stdinIsExhausted, c } from './prompt.js'
@@ -209,6 +209,8 @@ export default async function update({
   // Agent files kept as the team's below: the compile writes each under its
   // `.agent.md` name, so the sweep removes the original, already copied.
   const adoptedAgents = new Set<string>()
+  /** What this run copied into `.opencastle/` before it asked, to take back when the answer is no. */
+  const adoptedCopies: string[] = []
   // `ides` in the project's own config, which nothing reads. Printed with the
   // team's notes when this compiles, and on its own when nothing changed, or a
   // run that finds everything current never mentions it.
@@ -256,10 +258,13 @@ export default async function update({
     const foreign = foreignSkills(projectRoot, skillFolders(framework), new Set(early.items.keys()))
     if (foreign.length > 0) {
       const dry = args.includes('--dry-run') || args.includes('--dryRun')
-      if (!dry) adoptForeignSkills(projectRoot, foreign)
+      if (!dry) {
+        adoptForeignSkills(projectRoot, foreign)
+        for (const s of foreign) adoptedCopies.push(resolve(projectRoot, '.opencastle', 'skills', s.name))
+      }
       console.log(
-        `  ${c.green('✓')} ${dry ? 'Would keep' : 'Kept'} ${foreign.length} skill(s) another tool added — ` +
-          `${dry ? 'moving' : 'moved'} into .opencastle/skills/, so every assistant gets ${foreign.length === 1 ? 'it' : 'them'}:`,
+        `  ${c.green('✓')} ${dry || !args.includes('--yes') ? 'Will keep' : 'Kept'} ${foreign.length} skill(s) another tool added, ` +
+          `in .opencastle/skills/, so every assistant gets ${foreign.length === 1 ? 'it' : 'them'}:`,
       )
       for (const s of foreign) console.log(`     ${c.dim(`${s.from} → .opencastle/skills/${s.name}`)}`)
     }
@@ -268,11 +273,14 @@ export default async function update({
     const agents = foreignAgents(projectRoot, agentFolders(framework), new Set(early.items.keys()))
     if (agents.length > 0) {
       const dry = args.includes('--dry-run') || args.includes('--dryRun')
-      if (!dry) adoptForeignAgents(projectRoot, agents)
+      if (!dry) {
+        adoptForeignAgents(projectRoot, agents)
+        for (const a of agents) adoptedCopies.push(resolve(projectRoot, '.opencastle', 'agents', `${a.name}.agent.md`))
+      }
       for (const a of agents) adoptedAgents.add(a.from)
       console.log(
-        `  ${c.green('✓')} ${dry ? 'Would keep' : 'Kept'} ${agents.length} agent(s) another tool added — ` +
-          `${dry ? 'moving' : 'moved'} into .opencastle/agents/, so every assistant gets ${agents.length === 1 ? 'it' : 'them'}:`,
+        `  ${c.green('✓')} ${dry || !args.includes('--yes') ? 'Will keep' : 'Kept'} ${agents.length} agent(s) another tool added, ` +
+          `in .opencastle/agents/, so every assistant gets ${agents.length === 1 ? 'it' : 'them'}:`,
       )
       for (const a of agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
     }
@@ -595,6 +603,9 @@ export default async function update({
     // the documented way to say yes without a terminal, and it is unaffected.
     const proceed = await confirm('Proceed?', true, 'refuse')
     if (!proceed) {
+      // The copies above were made to compile from. "No" means that nothing
+      // changes, so they go again; the originals were never touched.
+      for (const copy of adoptedCopies) rmSync(copy, { recursive: true, force: true })
       const noAnswer = stdinIsExhausted()
       console.log(
         noAnswer

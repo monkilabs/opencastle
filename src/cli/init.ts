@@ -1,12 +1,12 @@
 import { isAbsolute, resolve, relative } from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, unlinkSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { multiselect, confirm, closePrompts, c } from './prompt.js'
+import { multiselect, confirm, closePrompts, wentUnanswered, c } from './prompt.js'
 import { readManifest, writeManifest, createManifest, manifestMeaning } from './manifest.js'
 import { copyDir, getOrchestratorRoot } from './copy.js'
 import { updateGitignore } from './gitignore.js'
-import { getCustomizationsTransform, isPreselected } from './stack-config.js'
+import { getCustomizationsTransform, getIncludedMcpServers, isPreselected } from './stack-config.js'
 import { getMcpConfigRelPath } from './mcp.js'
 import { getPluginsBySubCategory } from '../orchestrator/plugins/index.js'
 import type { PluginConfig } from '../orchestrator/plugins/types.js'
@@ -20,14 +20,14 @@ import { stripManagedBlock } from './managed-block.js'
 import { declaredManagedPaths } from './managed-paths.js'
 import { noteUnreadable, whyLeftAlone } from './unreadable-report.js'
 import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars, PROJECT_IDES_NOTE } from './layers.js'
-import { writeLessonRules } from './lessons-rules.js'
-import { memoryHooksDrift } from './memory-hooks.js'
+import { writeLessonRules, LESSON_RULES } from './lessons-rules.js'
+import { memoryHooksDrift, memoryHookCommand, CLAUDE_SETTINGS, VSCODE_HOOK_FILE } from './memory-hooks.js'
 import { buildLock, writeLock, priorTeam } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 import { parseIdesFlag, readTeamTargets, isIdeId } from './targets.js'
-import { planDrop, applyDrop, checkDrop, describeDrop, dropsAnything, keptFiles, noDrop } from './drop-targets.js'
+import { planDrop, applyDrop, checkDrop, describeDrop, keptFiles, noDrop } from './drop-targets.js'
 import type { TeamIssue } from './team-config.js'
 
 const INIT_HELP = `
@@ -49,9 +49,10 @@ const INIT_HELP = `
                                 in its folders stay and are named. Ids: vscode,
                                 cursor, claude-code, opencode, windsurf, codex,
                                 antigravity
-    --customize, --reconfigure  Choose IDEs and integrations manually
+    --assistants <id,…>         The same as --ides. "copilot" and "claude" work too
+    --customize, --reconfigure  Choose assistants and integrations by hand
     --yes, -y                   Accept the detected setup without asking
-    --dry-run                   Preview what would be changed without writing files
+    --dry-run                   Show what it would write, and write nothing
     --allow-downgrade           Re-run with this OpenCastle even though a newer one
                                 compiled the project
     --help, -h                  Show this help
@@ -204,6 +205,57 @@ async function promptSelection(
   return { ides: selectedIdes as IdeChoice[], techTools, teamTools }
 }
 
+/**
+ * Every file `init` is about to write, with what is in it: before the one
+ * question, and as the whole of a dry run. It listed the assistants and the
+ * integrations only, so 60 files, a block in the user's CLAUDE.md and a hook
+ * that runs a command on every laptop came as a surprise in the pull request.
+ */
+async function describeWrites(
+  projectRoot: string,
+  version: string,
+  ides: readonly IdeChoice[],
+  items: Iterable<string>,
+  servers: ReadonlySet<string>,
+): Promise<string[]> {
+  const kinds = new Map<string, number>()
+  for (const key of items) {
+    const kind = key.split('/')[0]
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+  }
+  const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
+  const of = (dir: string): string => {
+    if (/agents\/$/.test(dir)) return count(kinds.get('agents') ?? 0, 'agent')
+    if (/skills\/$/.test(dir)) return count(kinds.get('skills') ?? 0, 'skill')
+    const [prompts, workflows] = [kinds.get('prompts') ?? 0, kinds.get('workflows') ?? 0]
+    if (/commands(\/oc)?\/$/.test(dir)) return `${count(prompts + workflows, 'command')}, such as /${COMMAND_NAMESPACE}:implement-feature`
+    if (/prompts\/$/.test(dir)) return `${count(prompts, 'command')}, such as /${COMMAND_NAMESPACE}:implement-feature`
+    if (/workflows\/$/.test(dir)) return count(workflows, 'workflow')
+    return 'instructions and rules'
+  }
+  const rows = new Map<string, string>([['.opencastle/', 'the source of all of it, for you to edit: project facts, lessons, settings']])
+  for (const ide of ides) {
+    const managed = (await IDE_ADAPTERS[ide]()).getManagedPaths()
+    for (const p of managed.merged ?? []) rows.set(p, existsSync(resolve(projectRoot, p)) ? 'a marked block below your own text, which stays as it is' : 'instructions every session loads')
+    for (const p of managed.framework) if (p.endsWith('/')) rows.set(p, of(p))
+    if (LESSON_RULES[ide]) rows.set(LESSON_RULES[ide].path, "the team's lessons, once there are any")
+    const mcp = getMcpConfigRelPath(ide)
+    rows.set(mcp, servers.size === 0 ? 'an empty list, for the MCP servers you add' : `${servers.size === 1 ? 'the MCP server' : 'the MCP servers'} ${[...servers].join(', ')}`)
+    if (ide === 'claude-code') rows.set(CLAUDE_SETTINGS, `a hook: when a session ends, it runs "${memoryHookCommand(projectRoot, version)}"`)
+    if (ide === 'vscode') rows.set(VSCODE_HOOK_FILE, `a hook: when an agent stops, it runs "${memoryHookCommand(projectRoot, version)}"`)
+  }
+  rows.set('.gitignore', 'the folders that stay on your machine')
+  const width = Math.max(...[...rows.keys()].map((p) => p.length))
+  const hasHook = ides.some((id) => id === 'claude-code' || id === 'vscode')
+  return [
+    `  ${c.bold('What it writes:')}`,
+    ...[...rows].map(([p, what]) => `    ${c.green('+')} ${p.padEnd(width)}  ${c.dim(what)}`),
+    '',
+    ...(hasHook ? [`  ${c.dim('The hook turns what an agent learned about the project into a lesson, in a file here. It sends nothing anywhere.')}`] : []),
+    `  ${c.dim('To undo it all later:')} ${c.cyan('npx opencastle uninstall')}`,
+  ]
+}
+
 export default async function init({ pkgRoot, args }: CliContext): Promise<void> {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(INIT_HELP)
@@ -304,7 +356,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       repoInfo,
       existingTools,
       // A baseline's choice is where the picker starts, not the answer.
-      new Set(picked.length > 0 ? picked : fromBaseline?.ides ?? []),
+      new Set(picked.length > 0 ? picked : fromBaseline?.ides ?? assistants.map((a) => a.ide)),
       flagIdes,
     )
   } else {
@@ -370,6 +422,14 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     ...foreign.agents.map((a): [string, string] => [a.from, `.opencastle/agents/${a.name}.agent.md`]),
   ])
 
+  const writes = await describeWrites(projectRoot, pkg.version, ides, resolved.items.keys(), getIncludedMcpServers(stack, combinedRepoInfo))
+  /** Without a terminal nobody can answer, and silence is no consent to 60 files. */
+  const stopUnanswered = (): never => {
+    console.error(`\n  ${c.red('✗')} There is nobody to ask, so nothing was written. To accept this without being asked, add --yes.\n`)
+    closePrompts()
+    process.exit(1)
+  }
+
   const ideNames = ides.map((id) => IDE_LABELS[id as IdeChoice]).join(', ')
   if (customize) {
     console.log(`\n  Installing for ${c.cyan(ideNames)}...`)
@@ -383,8 +443,9 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       // default flow does: "no" leaves everything as it is. Asking only about
       // the removal, with "no" the default, left a dropped target's files in a
       // tree that a fresh clone running the same command would not have.
-      if (!assumeYes && !(await confirm('Set this up?', true, dropsAnything(drop) ? 'refuse' : 'default'))) {
-        console.log('\n  Aborted.\n')
+      if (!assumeYes && !(await confirm('Set this up?', true, 'refuse'))) {
+        if (wentUnanswered()) stopUnanswered()
+        console.log('\n  Aborted. Nothing was written.\n')
         closePrompts()
         return
       }
@@ -410,9 +471,12 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
       const known = assistants.some((a) => a.ide === ide)
       console.log(`    ${c.green('→')} ${IDE_LABELS[ide]}${known ? '' : c.dim(' (new)')}`)
     }
+    if (assistants.length === 0 && !namedBy && recordedIdes.length === 0) {
+      console.log(`    ${c.dim('No assistant has any config here yet, so this is a guess. To choose:')} ${c.cyan('npx opencastle init --assistants claude-code')}`)
+    }
 
     if (techTools.length > 0 || teamTools.length > 0) {
-      console.log(`\n  ${c.bold('Integrations detected:')}`)
+      console.log(`\n  ${c.bold('Integrations:')}`)
       console.log(`    ${c.green([...techTools, ...teamTools].join(', '))}`)
     } else {
       console.log(`\n  ${c.dim('No stack integrations detected.')}`)
@@ -424,11 +488,16 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     if (idesNote) printIdesNote(idesNote)
 
     console.log('')
+    for (const line of writes) console.log(line)
+    if (!existsSync(resolve(projectRoot, '.git')) && !insideGit(projectRoot)) {
+      console.log(`\n  ${c.yellow('!')} This folder is in no Git repository. These files are meant to be committed, so run git init first, or go to your project's folder.`)
+    }
+    console.log('')
     if (!assumeYes && !dryRun) {
-      // Silence is consent to a setup, not to a removal (prompt.ts).
-      const ok = await confirm('Set this up?', true, dropsAnything(drop) ? 'refuse' : 'default')
+      const ok = await confirm('Set this up?', true, 'refuse')
       if (!ok) {
-        console.log(`\n  Aborted. Run ${c.cyan('npx opencastle init --customize')} to choose manually.\n`)
+        if (wentUnanswered()) stopUnanswered()
+        console.log(`\n  Aborted. Nothing was written. Run ${c.cyan('npx opencastle init --customize')} to choose manually.\n`)
         closePrompts()
         return
       }
@@ -447,19 +516,8 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
 
   // ── Dry run ─────────────────────────────────────────────────────
   if (dryRun) {
-    for (const ide of ides) {
-      const adapter = await IDE_ADAPTERS[ide]()
-      const managed = adapter.getManagedPaths()
-      console.log(`  ${c.dim(`[dry-run] ${IDE_LABELS[ide as IdeChoice]} files:`)}\n`)
-      for (const p of managed.framework) {
-        console.log(`    ${c.green('+')} ${p}`)
-      }
-      for (const p of managed.customizable) {
-        console.log(`    ${c.green('+')} ${p}`)
-      }
-    }
-    console.log(`    ${c.green('+')} .opencastle/manifest.json`)
-    console.log(`    ${c.green('+')} .gitignore (OpenCastle entries)`)
+    if (customize) for (const line of writes) console.log(line)
+    for (const [from, to] of adoptedAs()) console.log(`  ${c.green('=')} ${from} ${c.dim(`is yours, and moves to ${to}`)}`)
     console.log(`\n  ${c.dim('No files were written.')}\n`)
     closePrompts()
     return
@@ -479,13 +537,13 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   if (foreign.skills.length > 0) {
     adoptForeignSkills(projectRoot, foreign.skills)
     const n = foreign.skills.length
-    console.log(`  ${c.green('✓')} Kept ${n} skill(s) another tool added — copied into .opencastle/skills/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
+    console.log(`  ${c.green('✓')} Kept ${n === 1 ? 'your skill' : `your ${n} skills`}, in .opencastle/skills/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
     for (const f of foreign.skills) console.log(`     ${c.dim(`${f.from} → .opencastle/skills/${f.name}`)}`)
   }
   if (foreign.agents.length > 0) {
     adoptForeignAgents(projectRoot, foreign.agents)
     const n = foreign.agents.length
-    console.log(`  ${c.green('✓')} Kept ${n} agent(s) another tool added — copied into .opencastle/agents/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
+    console.log(`  ${c.green('✓')} Kept ${n === 1 ? 'your agent' : `your ${n} agents`}, in .opencastle/agents/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
     for (const a of foreign.agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
   }
   if (foreign.skills.length > 0 || foreign.agents.length > 0) {
@@ -759,6 +817,17 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
           }
         }
       }
+    }
+
+    // An agent of the user's compiles from `.opencastle/` now, under its own
+    // name. Its original stayed beside the compiled one until the next sync
+    // took it, so `sync --check` failed on the very install that made it.
+    const keptAgentFolders = agentFolders(keptFramework)
+    for (const a of foreign.agents) {
+      const original = resolve(projectRoot, a.from)
+      const folder = keptAgentFolders.find((f) => a.from.startsWith(`${f}/`))
+      const compiled = folder && [...produced].some((p) => p !== original && relative(resolve(projectRoot, folder), p).startsWith(`${a.name}.`))
+      if (compiled && !produced.has(original) && existsSync(original)) unlinkSync(original)
     }
 
     await writeLock(projectRoot, buildLock(source, { ides: ides as string[], stack, repoInfo: combinedRepoInfo }))
@@ -1149,6 +1218,15 @@ function stopOnSources(issues: readonly TeamIssue[]): never {
 function printIdesNote(note: TeamIssue): void {
   console.log('')
   for (const line of formatIssues([note])) console.log(`  ${c.yellow(line)}`)
+}
+
+/** Whether a folder is inside a Git repository. True when there is no git to ask. */
+function insideGit(dir: string): boolean {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'true'
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT'
+  }
 }
 
 /** Whether git tracks `rel` here. False outside a repository or without git. */

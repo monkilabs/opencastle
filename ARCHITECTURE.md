@@ -761,7 +761,8 @@ by hand, and the record never came out consistent enough to rely on.
 | `sync` | Recompile every configured target from source |
 | `add <pack>` | Adopt an integration and recompile |
 | `doctor` | Diagnose configuration problems, warn when an assistant the project is not compiled for keeps memories about it the team does not have, and say when one about another repository is held back (`checkMemoryReach` in `memory-hooks.ts`) |
-| `remove` | Remove OpenCastle, keeping or deleting generated files |
+| `remove` | Remove an integration and recompile |
+| `uninstall` | Remove OpenCastle, keeping or deleting generated files |
 | `explain` | What every assistant here is given, where each piece comes from, and what you still need to set up |
 | `review` | What a change does to the assistants, compared with the lock at a base ref |
 | `ci` | Write a GitHub Actions workflow running `sync --check` and `review`, and optionally CODEOWNERS lines |

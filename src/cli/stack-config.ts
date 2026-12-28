@@ -179,15 +179,21 @@ export function getIncludedPluginIds(stack: StackConfig): Set<string> {
 
 /** Frameworks of Python and Go that render pages, not only an API. */
 const RENDERS_PAGES = ['django', 'flask']
+/** Node frameworks that answer requests, and draw nothing by themselves. */
+const SERVES_ONLY = ['express', 'fastify', 'koa', 'hono', 'nestjs']
 
 /**
  * A Python or Go project with no JavaScript in it, and no framework that
  * renders pages: an API service, a CLI, a worker. It has no use for TypeScript
- * or web-interface rules, and nothing for a browser to test.
+ * or web-interface rules, and nothing for a browser to test. In Node, a project
+ * whose only frameworks answer requests, with no styling and no CMS.
  */
 export function servesNoWebInterface(repoInfo?: RepoInfo): boolean {
   const language = repoInfo?.language
-  if (language !== 'python' && language !== 'go') return false
+  if (language !== 'python' && language !== 'go') {
+    const frameworks = repoInfo?.frameworks ?? []
+    return frameworks.length > 0 && frameworks.every((f) => SERVES_ONLY.includes(f)) && !repoInfo?.styling?.length && !repoInfo?.cms?.length
+  }
   if (repoInfo?.packageManager || repoInfo?.styling?.length) return false
   return !(repoInfo?.frameworks ?? []).some((f) => RENDERS_PAGES.includes(f))
 }
