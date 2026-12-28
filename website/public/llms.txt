@@ -18,6 +18,7 @@ It needs Node.js 22.5 or newer and a git repository. There is no server and no a
 
 ## Commands
 
+- `npx opencastle scan`: how many memories Claude Code, VS Code and Codex keep about this repository, and how many reached a teammate. Works before `init`, writes and sends nothing, and prints counts, never a memory's text
 - `npx opencastle`: what is installed, what drifted, what to run next
 - `npx opencastle sync`: recompile every assistant's files from `.opencastle/`
 - `npx opencastle sync --check`: fail if a compiled file no longer matches its source

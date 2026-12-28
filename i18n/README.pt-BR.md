@@ -35,6 +35,20 @@ Seu assistente de IA se lembra do build que precisa de uma flag e da API de stag
 
 Funciona com **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode e Antigravity**, inclusive misturados no mesmo time. Não há servidor nem conta.
 
+## Veja primeiro o seu próprio número
+
+Rode isto em um repositório onde você já usa um assistente. Não é preciso configurar nada:
+
+```bash
+npx opencastle scan   # writes nothing, sends nothing, prints counts only
+```
+
+Ele responde com algo como `Claude Code holds 87 memories about this repo; 0 reached a teammate.` Ele lê o que o Claude Code, o VS Code e o Codex guardam na sua máquina e nunca mostra o que uma memória diz. Não escreve nada, não envia nada e mostra só números. O Cursor e o Copilot Memory guardam as deles em um servidor, por isso não entram na conta.
+
+[![opencastle scan em um projeto de demonstração: o Claude Code guarda 5 memórias deste repositório e nenhuma chegou ao time](../website/public/opencastle-demo.jpg)](https://www.opencastle.dev/opencastle-demo.mp4)
+
+▶ **[Assista à demo](https://www.opencastle.dev/opencastle-demo.mp4)** (1:44, em inglês): desse número até o Cursor de outra pessoa do time saber o que o Claude Code aprendeu.
+
 ## Início rápido
 
 Você precisa do Node.js 22.5 ou mais recente e de um repositório Git.
@@ -75,6 +89,7 @@ O [passo a passo](../docs/quickstart.md) leva dez minutos e termina com a primei
 
 | Comando | O que faz |
 | --- | --- |
+| `npx opencastle scan` | Conta o que seus assistentes lembram deste repositório e quanto disso chegou a outra pessoa do time |
 | `npx opencastle` | Diz em que pé você está e o que rodar em seguida |
 | `npx opencastle sync` | Escreve de novo os arquivos de todos os assistentes depois que você muda `.opencastle/` |
 | `npx opencastle sync --check` | Falha quando um arquivo não corresponde mais à sua origem. `npx opencastle ci` configura isso no GitHub |

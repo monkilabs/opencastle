@@ -88,6 +88,7 @@ const COMMAND_FLAGS = {
   plugin: ['--check', '--name', '--owner', '--json'],
   promote: ['--to', '--from', '--force', '--dry-run', '--json'],
   fleet: ['--json'],
+  scan: ['--json'],
 }
 
 /** The first flag in `argv` this command does not read, or null. */
@@ -123,6 +124,7 @@ const HELP = `
 
   Commands:
     (none)      Show project status and what to do next
+    scan        Count what your assistants remember here, and what reached your team
     init        Set up this project (detects your stack and existing config)
     sync        Recompile the generated config for every target
     add         Add an integration, e.g. "add supabase"
@@ -156,6 +158,7 @@ const HELP = `
  * Commands shown in help. Everything a human is expected to run lives here.
  */
 const VISIBLE = {
+  scan: () => import('../dist/cli/scan.js'),
   init: () => import('../dist/cli/init.js'),
   sync: () => import('../dist/cli/sync.js'),
   add: () => import('../dist/cli/add.js'),

@@ -41,9 +41,9 @@ const HIDDEN = extractKeys('HIDDEN')
 const REPLACED = extractKeys('REPLACED')
 
 describe('visible command surface', () => {
-  it('exposes the seven product commands, the seven team commands, and the convoy namespace', () => {
+  it('exposes scan, the seven product commands, the seven team commands, and the convoy namespace', () => {
     expect(new Set(VISIBLE)).toEqual(
-      new Set(['init', 'sync', 'add', 'doctor', 'remove', 'uninstall', 'explain', 'review', 'ci', 'baseline', 'plugin', 'promote', 'fleet', 'convoy']),
+      new Set(['scan', 'init', 'sync', 'add', 'doctor', 'remove', 'uninstall', 'explain', 'review', 'ci', 'baseline', 'plugin', 'promote', 'fleet', 'convoy']),
     )
   })
 

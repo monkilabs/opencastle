@@ -11,7 +11,7 @@ npm run cli:build          # in the repository root — the video runs dist/
 cd tools/demo-video
 ./build.sh check           # vhs, ffmpeg, ffprobe, node, bc, git, edge-tts
 ./build.sh all             # narration → tapes → title cards → recording → compose
-./build.sh publish         # copy output/opencastle-demo.mp4 to website/public/
+./build.sh publish         # copy output/opencastle-demo.mp4 to website/public/, with a still
 ```
 
 Each step can be run on its own: `tts`, `tapes`, `titles`, `vhs`, `compose`.
@@ -26,7 +26,11 @@ Each step can be run on its own: `tts`, `tapes`, `titles`, `vhs`, `compose`.
 
 The demo project is created under `$DEMO_ROOT` (default `/tmp/opencastle-demo`)
 with its own `HOME`, so nothing of the person recording is read or shown. An
-`npx` shim there sends `npx opencastle …` to `bin/cli.mjs`.
+`npx` shim there sends `npx opencastle …` to a copy of this repository's CLI
+that says it is the last release. `DEMO_VERSION=1.30.0 ./build.sh vhs` names
+another: the one that will bring what the video shows. What Claude Code
+remembers about the project is five memory files that `build.sh` writes
+(`write_demo_memories`), and its `origin` is a bare repository beside it.
 
 VHS drives a terminal through a local `ttyd` server; a sandbox that blocks
 localhost connections makes `vhs` fail with `could not open ttyd`.
@@ -38,11 +42,11 @@ The narration is in `build.sh` (`SCENE_TEXTS`) and nowhere else.
 | Scene | On screen |
 |-------|-----------|
 | 01-intro | Logo card |
-| 02-status | `cat CLAUDE.md .cursorrules`, then `npx opencastle` — not set up, found Claude Code and Cursor |
+| 02-scan | `npx opencastle scan` — five memories, none of which reached a teammate |
 | 03-init | `npx opencastle init` — the plan, `Set this up? [Y/n]`, Enter, the result |
-| 04-add | `npx opencastle add linear slack` — and the Slack token it still needs |
-| 05-explain | `npx opencastle explain` — agents, skills, commands, MCP servers, what to set up |
-| 06-drift | Commit; a hand edit to a generated skill; `sync --check` fails and names it; `sync --yes`; `sync --check` passes |
+| 04-lessons | `npx opencastle promote memory`, which the hook runs when a session ends — four lessons, one memory left out; then one of the lessons |
+| 05-team | The pull request's merge, hidden; `npx opencastle scan` — four reached a teammate; the lessons rule Cursor loads |
+| 06-drift | A hand edit to a generated skill; `sync --check` fails and names it; `sync --yes`; `sync --check` passes |
 | 07-thanks | Logo card |
 
 ## Background music

@@ -33,6 +33,20 @@ Your AI assistant remembers the build that needs a flag and the staging API that
 
 It works with **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode and Antigravity**, also side by side in one team. There is no server and no account.
 
+## See your own number first
+
+Run this in a repository where you already use an assistant. You don't have to set anything up:
+
+```bash
+npx opencastle scan   # writes nothing, sends nothing, prints counts only
+```
+
+It answers with something like `Claude Code holds 87 memories about this repo; 0 reached a teammate.` It reads what Claude Code, VS Code and Codex keep on your machine, and never prints what a memory says. Cursor and Copilot Memory keep theirs on a server, so they aren't counted.
+
+[![opencastle scan in a demo project: Claude Code holds 5 memories about this repo; 0 reached a teammate](website/public/opencastle-demo.jpg)](https://www.opencastle.dev/opencastle-demo.mp4)
+
+▶ **[Watch the demo](https://www.opencastle.dev/opencastle-demo.mp4)** (1:44): from that number to a teammate's Cursor knowing what Claude Code learned.
+
 ## Quick start
 
 You need Node.js 22.5 or newer and a Git repository.
@@ -73,6 +87,7 @@ The [walkthrough](docs/quickstart.md) takes ten minutes, and ends with the first
 
 | Command | What it does |
 | --- | --- |
+| `npx opencastle scan` | Counts what your assistants remember about this repository, and how much of it reached a teammate |
 | `npx opencastle` | Says where you stand, and what to run next |
 | `npx opencastle sync` | Writes every assistant's files again, after you changed `.opencastle/` |
 | `npx opencastle sync --check` | Fails when a file no longer matches its source. `npx opencastle ci` sets it up on GitHub |

@@ -644,6 +644,7 @@ describe('declared flags are flags the parser reads', () => {
     plugin: ['plugin.ts'],
     promote: ['promote.ts'],
     fleet: ['fleet.ts'],
+    scan: ['scan.ts'],
   }
   // Read by the entrypoint for every command, not by the modules.
   const HANDLED_BY_BIN = new Set(['--help', '--version', '--debug'])

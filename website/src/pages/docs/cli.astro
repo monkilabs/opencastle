@@ -41,6 +41,32 @@ const commands = [
     ],
   },
   {
+    id: 'scan',
+    category: 'setup',
+    name: 'scan',
+    summary: 'Count what your assistants remember, and what reached a teammate',
+    description: 'Works in any repository, before you set anything up. It counts what the AI assistants on this machine remember about the repository, and how much of that a teammate has. It writes nothing, opens no connection, and prints counts: never the text, title or file name of a memory.',
+    usage: 'npx opencastle scan [options]',
+    options: [
+      { flag: '--json', desc: 'Machine-readable output, with the counts for each assistant' },
+      { flag: '--help, -h', desc: 'Show help' },
+    ],
+    details: [
+      { heading: 'What it shows', content: `<pre><code>  Claude Code holds 5 memories about this repo; 0 reached a teammate.
+
+    4  could be shared: what an assistant learned about the project
+    1  stays yours: about you, or with what looks like a credential, or empty</code></pre>
+<p>Every memory is counted once, so the lines add up to the total. Others you may see: lessons that are written and not on the team's branch yet, memories that name another repository, and ones whose lesson somebody deleted.</p>` },
+      { heading: 'What it reads', content: `<p>Claude Code's auto memory for this repository, VS Code's repository memory (Copilot Chat), and the Codex memories whose directory is this repository: the same as <a href="#promote"><code>promote memory</code></a>. Cursor keeps its memories on its servers and Copilot Memory lives on GitHub, so neither can be counted.</p>
+<p>A memory has reached a teammate when the lesson it became is on the branch your team pulls from: <code>origin</code>'s default branch, as of your last fetch. If a setting keeps Claude Code's memory in the repository, a committed memory counts too. One that you copied into <code>CLAUDE.md</code> or a wiki by hand is not recognised.</p>
+<p><code>npx</code> itself downloads OpenCastle from npm the first time. The command then works offline.</p>` },
+    ],
+    examples: [
+      { cmd: 'npx opencastle scan', desc: 'Your number, for this repository' },
+      { cmd: 'npx opencastle scan --json', desc: 'The same, for a script' },
+    ],
+  },
+  {
     id: 'init',
     category: 'setup',
     name: 'init',
@@ -1379,6 +1405,8 @@ Options:
       }
       @media (max-width: 1023px) {
         .docs-mobile-toggle { display: flex; }
+        /* A table wider than a phone scrolls by itself, not the whole page. */
+        .plugin-card :global(table) { display: block; overflow-x: auto; }
         .docs-sidebar--open {
           display: block;
           position: fixed;

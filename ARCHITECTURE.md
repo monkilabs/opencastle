@@ -757,6 +757,7 @@ by hand, and the record never came out consistent enough to rely on.
 | Command | Purpose |
 |---------|---------|
 | *(none)* | Project status: targets, drift, and the next command to run |
+| `scan` | Count what Claude Code, VS Code and Codex remember about this repository, and how many of those are lessons on the team's branch. Works in any repository, writes nothing, prints numbers only |
 | `init` | Set up the project from detected stack and existing assistant config, or for the assistants `--ides` names |
 | `sync` | Recompile every configured target from source |
 | `add <pack>` | Adopt an integration and recompile |

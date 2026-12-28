@@ -35,6 +35,20 @@ Votre assistant IA se souvient du build qui a besoin d'une option et de l'API de
 
 Il fonctionne avec **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode et Antigravity**, y compris côte à côte dans une même équipe. Il n'y a ni serveur ni compte.
 
+## Voyez d'abord votre propre chiffre
+
+Lancez ceci dans un dépôt où vous utilisez déjà un assistant. Il n'y a rien à configurer :
+
+```bash
+npx opencastle scan   # writes nothing, sends nothing, prints counts only
+```
+
+La réponse ressemble à `Claude Code holds 87 memories about this repo; 0 reached a teammate.` Il lit ce que Claude Code, VS Code et Codex gardent sur votre machine, et n'affiche jamais ce que dit un souvenir. Il n'écrit rien, n'envoie rien et n'affiche que des nombres. Cursor et Copilot Memory gardent les leurs sur un serveur : ils ne sont donc pas comptés.
+
+[![opencastle scan dans un projet de démonstration : Claude Code garde 5 souvenirs de ce dépôt, aucun n'est arrivé dans l'équipe](../website/public/opencastle-demo.jpg)](https://www.opencastle.dev/opencastle-demo.mp4)
+
+▶ **[Voir la démo](https://www.opencastle.dev/opencastle-demo.mp4)** (1:44, en anglais) : de ce chiffre au moment où le Cursor d'un collègue sait ce que Claude Code a appris.
+
 ## Démarrage rapide
 
 Il vous faut Node.js 22.5 ou plus récent et un dépôt Git.
@@ -75,6 +89,7 @@ La [visite guidée](../docs/quickstart.md) prend dix minutes et se termine par l
 
 | Commande | Ce qu'elle fait |
 | --- | --- |
+| `npx opencastle scan` | Compte ce que vos assistants retiennent de ce dépôt, et ce qui en est arrivé à quelqu'un d'autre dans l'équipe |
 | `npx opencastle` | Dit où vous en êtes et quoi lancer ensuite |
 | `npx opencastle sync` | Réécrit les fichiers de tous les assistants après une modification de `.opencastle/` |
 | `npx opencastle sync --check` | Échoue quand un fichier ne correspond plus à sa source. `npx opencastle ci` le met en place sur GitHub |
