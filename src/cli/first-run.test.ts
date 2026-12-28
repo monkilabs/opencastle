@@ -28,7 +28,8 @@ describe.skipIf(!cliBuilt)('the first minutes', () => {
   const answer = (input: string, ...args: string[]): { code: number | null; out: string } => {
     const r = spawnSync(process.execPath, [cli, ...args], {
       cwd: dir, encoding: 'utf8', input,
-      env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), NO_COLOR: '1' },
+      // On a laptop: in CI, `review` compares with the pull request's base, which this repository doesn't have.
+      env: { ...process.env, GITHUB_BASE_REF: '', HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), NO_COLOR: '1' },
     })
     return { code: r.status, out: r.stdout + r.stderr }
   }
