@@ -54,7 +54,8 @@ export function integrationsNamed(names: readonly string[], among: readonly stri
     const lower = name.toLowerCase()
     const found = among.find((id) => id === lower) ?? ALL.find((p) => p.name.toLowerCase() === lower && among.includes(p.id))?.id
     if (!found) {
-      const hint = nearest(name, among, { ignoreCase: true })
+      const all = ALL.map((p) => p.id)
+      const hint = nearest(name, among, { ignoreCase: true }) ?? (among.length < all.length && !all.includes(lower) ? nearest(name, all, { ignoreCase: true }) : null)
       const known = ALL.some((p) => p.id === lower)
       console.error(`\n  ${c.red('✗')} ${known ? `This project doesn't have the integration "${lower}".` : `There is no integration "${name}".`}${hint ? ` Did you mean ${hint}?` : ''}`)
       if (known) console.error(`  ${c.dim('It has:')} ${among.length > 0 ? among.join(', ') : 'none'}\n`)

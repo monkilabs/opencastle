@@ -1,3 +1,4 @@
+import { TOKEN_PARTS } from './policy.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse as yamlParse } from 'yaml'
@@ -47,6 +48,9 @@ const SECRET_PATTERNS: SecretPatternEntry[] = [
     name: 'Generic Secret',
     pattern: /(?:secret|token|credential)\s*[=:]\s*['"]?[A-Za-z0-9_-]{16,}/i,
   },
+  // Last, so that a kind with a name of its own keeps it: a key as a service
+  // writes it, with nothing beside it that says "key".
+  { name: 'Service Token', pattern: new RegExp(`(?<![A-Za-z0-9_-])(?:${TOKEN_PARTS.join('|')})`) },
 ]
 
 // ── Public types ──────────────────────────────────────────────────────────────

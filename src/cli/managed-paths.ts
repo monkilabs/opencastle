@@ -151,7 +151,11 @@ export function removeOwnedFiles(projectRoot: string, dir: string, owns: (_rel: 
   }
   let removed = 0
   for (const entry of entries) {
-    if (entry.isDirectory() || !owns(`${prefix}${entry.name}`)) continue
+    if (entry.isDirectory()) {
+      removed += removeOwnedFiles(projectRoot, `${prefix}${entry.name}/`, owns)
+      continue
+    }
+    if (!owns(`${prefix}${entry.name}`)) continue
     try {
       // `rmSync` rather than `unlinkSync`: on Windows it gets past a read-only
       // file, which `unlink` fails on with EPERM.
@@ -162,7 +166,8 @@ export function removeOwnedFiles(projectRoot: string, dir: string, owns: (_rel: 
     }
   }
   try {
-    if (readdirSync(root).length === 0) rmdirSync(root)
+    // A folder that was empty before is nobody's to tidy but its owner's.
+    if (removed > 0 && readdirSync(root).length === 0) rmdirSync(root)
   } catch {
     // As above.
   }

@@ -47,16 +47,27 @@ describe.skipIf(!cliBuilt)('init and the files already there', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('names a rule of yours in a generated directory, and leaves it in place', () => {
+  it('leaves a rule of yours beside its own, and needs no warning for it', () => {
     mkdirSync(join(projectRoot, '.cursor', 'rules'), { recursive: true })
     writeFileSync(join(projectRoot, '.cursor', 'rules', 'team.mdc'), '---\nalwaysApply: true\n---\nUse tabs.\n')
 
     const out = run('init', '--yes')
 
-    expect(out).toContain('1 file of yours is in a directory OpenCastle generates')
-    expect(out).toContain('.cursor/rules/team.mdc')
-    expect(out).toContain('The next sync removes it')
+    expect(out).not.toContain('of yours')
+    run('sync', '--yes', '--force')
     expect(readFileSync(join(projectRoot, '.cursor', 'rules', 'team.mdc'), 'utf8')).toContain('Use tabs.')
+  })
+
+  it('names a file of yours in a folder that only OpenCastle writes, and leaves it in place', () => {
+    mkdirSync(join(projectRoot, '.cursor', 'rules', 'agents'), { recursive: true })
+    writeFileSync(join(projectRoot, '.cursor', 'rules', 'agents', 'mine.mdc'), 'Mine.\n')
+
+    const out = run('init', '--yes')
+
+    expect(out).toContain('1 file of yours is in a directory OpenCastle generates')
+    expect(out).toContain('.cursor/rules/agents/mine.mdc')
+    expect(out).toContain('The next sync removes it')
+    expect(existsSync(join(projectRoot, '.cursor', 'rules', 'agents', 'mine.mdc'))).toBe(true)
   })
 
   it('says nothing of the kind when there is nothing of yours there', () => {

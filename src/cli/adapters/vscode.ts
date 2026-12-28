@@ -6,6 +6,7 @@ import { writeRootBlock } from '../root-files.js'
 import { mergeCopyResults, copyDir } from '../copy.js'
 import { scaffoldMcpConfigInto } from '../mcp.js'
 import { compileTeamMemory } from '../memory-hooks.js'
+import { isCompiledRule } from '../own-rules.js'
 import { isLessonRule } from '../lessons-rules.js'
 import { getAgentTransform } from '../stack-config.js'
 import { withSource, type CompileSource } from '../layers.js'
@@ -255,14 +256,17 @@ async function updateFrom(src: CompileSource, projectRoot: string, stack: StackC
 }
 
 const PROMPTS_DIR = '.github/prompts/'
+const INSTRUCTIONS_DIR = '.github/instructions/'
 
 /**
  * `.github/prompts/` is shared: VS Code reads prompt files only at its top, so
- * OpenCastle's `oc.` files and a person's own sit side by side. Every other
- * framework directory is wholly generated.
+ * OpenCastle's `oc.` files and a person's own sit side by side. So is
+ * `.github/instructions/`, where Copilot tells people to put their own. Every
+ * other framework directory is wholly generated.
  */
 export function ownsFile(rel: string, projectRoot: string): boolean {
   const norm = rel.replace(/\\/g, '/')
+  if (norm.startsWith(INSTRUCTIONS_DIR)) return isCompiledRule(norm, INSTRUCTIONS_DIR, projectRoot)
   if (!norm.startsWith(PROMPTS_DIR)) return true
   const name = norm.slice(PROMPTS_DIR.length)
   // VS Code reads nothing deeper, and OpenCastle writes nothing deeper.
@@ -270,9 +274,9 @@ export function ownsFile(rel: string, projectRoot: string): boolean {
   return isOurVscodePrompt(name, resolve(projectRoot, norm), projectRoot)
 }
 
-/** The one framework directory this target shares with the user. */
+/** The framework directories this target shares with the user. */
 export function getSharedDirs(): string[] {
-  return [PROMPTS_DIR]
+  return [PROMPTS_DIR, INSTRUCTIONS_DIR]
 }
 
 /** The un-namespaced prompts an earlier release wrote. `update`'s sweep removes them. */

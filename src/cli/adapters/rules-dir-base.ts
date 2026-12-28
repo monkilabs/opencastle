@@ -1,4 +1,5 @@
 import { compileTeamMemory } from '../memory-hooks.js'
+import { isCompiledRule } from '../own-rules.js'
 import { isLessonRule } from '../lessons-rules.js'
 import { resolve, join, basename, dirname } from 'node:path'
 import { mkdir, writeFile, readdir, readFile, unlink, rename } from 'node:fs/promises'
@@ -84,6 +85,8 @@ export interface RulesDirAdapter {
   update(pkgRoot: string, projectRoot: string, stack?: StackConfig, repoInfo?: RepoInfo, source?: CompileSource): Promise<CopyResults>
   getManagedPaths(): ManagedPaths
   getDoctorChecks(_ides?: readonly IdeChoice[]): DoctorCheck[]
+  ownsFile(_rel: string, _projectRoot: string): boolean
+  getSharedDirs(): string[]
 }
 
 /**
@@ -376,7 +379,10 @@ export function createRulesDirAdapter(config: RulesDirConfig): RulesDirAdapter {
       [resolve(projectRoot, config.skillsDir), config.skillsDir],
     ]) {
       if (!existsSync(root)) continue
-      for (const rel of filesUnderDir(root)) beforeSweep.set(resolve(root, rel), `${label}/${rel}`)
+      for (const rel of filesUnderDir(root)) {
+        // A rule somebody wrote beside ours is theirs to keep.
+        if (ownsFile(`${label}/${rel}`, projectRoot)) beforeSweep.set(resolve(root, rel), `${label}/${rel}`)
+      }
     }
 
     // Not written where a shared root file carries them: the sweep below then
@@ -438,13 +444,10 @@ export function createRulesDirAdapter(config: RulesDirConfig): RulesDirAdapter {
   function getManagedPaths(): ManagedPaths {
     return {
       merged: [rootRulesFile],
-      // The whole rules directory, not the six paths inside it that we happen to
-      // write. `update` clears every rule file at this root before regenerating,
-      // so anything else living here is deleted — and listing only our own paths
-      // meant the drift check walked past a hand-written
-      // `.cursor/rules/team-conventions.mdc` and reported "all clear" moments
-      // before `sync` removed it. This is Cursor's documented place for project
-      // rules, so that file is one people really do write.
+      // The whole rules directory, shared with the user: this is Cursor's
+      // documented place for project rules, so a `team-conventions.mdc` in it is
+      // one people really do write. `ownsFile` says which files are ours; the
+      // sweep, the drift check and `uninstall` all ask it.
       framework: [`${rulesPrefix}/`, `${config.skillsDir}/`],
       customizable: ['.opencastle/', mcpPath],
     }
@@ -464,7 +467,13 @@ export function createRulesDirAdapter(config: RulesDirConfig): RulesDirAdapter {
     ]
   }
 
-  return { IDE_ID: ideId, IDE_LABEL: ideLabel, install, update, getManagedPaths, getDoctorChecks }
+  /** A rule in the rules folder is ours only when a source of ours made it; the skills folder has its own way (foreign-skills.ts). */
+  function ownsFile(rel: string, projectRoot: string): boolean {
+    const norm = rel.replace(/\\/g, '/')
+    return !norm.startsWith(`${rulesPrefix}/`) || isCompiledRule(norm, `${rulesPrefix}/`, projectRoot)
+  }
+
+  return { IDE_ID: ideId, IDE_LABEL: ideLabel, install, update, getManagedPaths, getDoctorChecks, ownsFile, getSharedDirs: () => [`${rulesPrefix}/`] }
 }
 
 /** Every file under a directory, relative to it. */

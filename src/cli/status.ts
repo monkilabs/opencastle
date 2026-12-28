@@ -1,7 +1,7 @@
-import { resolve } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { existsSync, statSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
-import { readManifest } from './manifest.js'
+import { installAbove, readManifest } from './manifest.js'
 import { IDE_ADAPTERS } from './adapters/index.js'
 import { detectAssistantConfigs } from './detect.js'
 import { missingRequiredCustomizations } from './managed-paths.js'
@@ -42,6 +42,8 @@ export interface StatusReport {
   /** Required files absent from `.opencastle/`; non-empty means unhealthy. */
   missingRequired?: string[]
   installed: boolean
+  /** Not here, but in this folder above, in the same repository. */
+  above?: string
   version?: string
   ides: string[]
   targets: TargetStatus[]
@@ -164,16 +166,20 @@ export async function buildStatusReport(pkgRoot: string, projectRoot: string): P
     // Not installed: the useful signal is which assistants are already configured,
     // because that is what init can lift and compile for the others.
     const unmanaged = detectAssistantConfigs(projectRoot).map((a) => a.label)
+    const above = installAbove(projectRoot)
     return {
+      ...(above && { above }),
       installed: false,
       ides: [],
       targets: [],
       stale: false,
       unmanaged,
-      nextCommand: 'npx opencastle init',
-      nextReason: unmanaged.length
-        ? `found existing config for ${unmanaged.join(', ')} — init can compile it for every other assistant`
-        : 'set up AI assistant config for this project',
+      nextCommand: above ? `cd ${relative(projectRoot, above)} && npx opencastle` : 'npx opencastle init',
+      nextReason: above
+        ? 'this folder is part of that project'
+        : unmanaged.length
+          ? `found existing config for ${unmanaged.join(', ')} — init can compile it for every other assistant`
+          : 'set up AI assistant config for this project',
     }
   }
 
@@ -350,8 +356,8 @@ export async function buildStatusReport(pkgRoot: string, projectRoot: string): P
 
 function render(report: StatusReport): void {
   if (!report.installed) {
-    console.log(`\n  🏰 ${c.bold('OpenCastle')} — not set up in this project\n`)
-    if (report.unmanaged.length > 0) {
+    console.log(`\n  🏰 ${c.bold('OpenCastle')} — ${report.above ? `set up in ${report.above}` : 'not set up in this project'}\n`)
+    if (!report.above && report.unmanaged.length > 0) {
       console.log(`  Found existing assistant config:`)
       for (const label of report.unmanaged) console.log(`    ${c.dim('•')} ${label}`)
       console.log('')

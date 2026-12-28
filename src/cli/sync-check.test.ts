@@ -303,8 +303,8 @@ describe('every reported extra is one that sync actually removes', () => {
 
   const cases: Array<[string, string[]]> = [
     ['vscode', ['.github/agents/mine.agent.md', '.github/agents/notes.txt', '.github/agents/sub/deep.md']],
-    ['cursor', ['.cursor/rules/team-conventions.mdc', '.cursor/rules/NOTES.md', '.cursor/rules/team/mine.mdc']],
-    ['windsurf', ['.windsurf/rules/mine.md', '.windsurf/rules/NOTES.txt', '.windsurf/rules/team/mine.md']],
+    ['cursor', ['.cursor/rules/agents/mine.mdc', '.cursor/rules/skills/old.mdc', '.cursor/rules/ai-optimization.mdc']],
+    ['windsurf', ['.windsurf/rules/agents/mine.md', '.windsurf/rules/prompts/NOTES.txt', '.windsurf/rules/ai-optimization.md']],
     ['claude-code', ['.claude/agents/mine.md', '.claude/skills/team/SKILL.md']],
     ['opencode', ['.opencode/agents/mine.md']],
     ['codex', ['.codex/agents/mine.md']],

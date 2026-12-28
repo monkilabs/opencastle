@@ -235,6 +235,9 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
   const bothPossible = !mode && dryRun
   if (bothPossible) mode = 'all'
 
+  if (!mode && !process.stdin.isTTY && args.length === 0) {
+    console.log(`  ${c.dim('Without a terminal, say what happens to the generated files: --all deletes them, --keep-files keeps them. --dry-run shows both.')}`)
+  }
   if (!mode) {
     const answer = await select('What should happen to the generated files?', [
       {

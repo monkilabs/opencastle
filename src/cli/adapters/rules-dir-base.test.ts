@@ -174,10 +174,15 @@ describe.each([
 
   it('clears stale generated rules on update', async () => {
     await adapter.install(pkgRoot, projectRoot)
-    const stale = join(rules(), `removed-instruction${ext}`)
-    writeFileSync(stale, 'stale')
+    // One that a release shipped once, and one that no source has any more.
+    const stale = [join(rules(), `ai-optimization${ext}`), join(rules(), 'agents', `removed-agent${ext}`)]
+    // Somebody's own, at the top and in a folder of theirs.
+    const mine = [join(rules(), `team-conventions${ext}`), join(rules(), 'NOTES.txt'), join(rules(), 'team', `mine${ext}`)]
+    mkdirSync(join(rules(), 'team'), { recursive: true })
+    for (const file of [...stale, ...mine]) writeFileSync(file, 'text')
     await adapter.update(pkgRoot, projectRoot)
-    expect(existsSync(stale)).toBe(false)
+    for (const file of stale) expect(existsSync(file), file).toBe(false)
+    for (const file of mine) expect(existsSync(file), file).toBe(true)
   })
 
   it('counts what changed, not what it looked at', async () => {

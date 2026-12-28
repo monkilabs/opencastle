@@ -58,6 +58,7 @@ describe.skipIf(!cliBuilt)('the first minutes', () => {
 
     expect(run('init', '--yes').code).toBe(0)
     const promised = (what: string): number => Number(new RegExp(`(\\d+) ${what}`).exec(out)?.[1])
+    expect(readdirSync(join(dir, '.claude/commands/oc'))).toHaveLength(promised('commands'))
     expect(readdirSync(join(dir, '.claude/agents'))).toHaveLength(promised('agents'))
     expect(readdirSync(join(dir, '.claude/skills'))).toHaveLength(promised('skills'))
     // Every new path is under one that was named.
@@ -144,6 +145,82 @@ describe.skipIf(!cliBuilt)('the first minutes', () => {
     run('init', '--yes')
     expect(run('uninstall', '--yes').out).toContain('Add --all to delete them, or --keep-files to keep them')
     expect(run('add', 'stirpe').out).toContain('Did you mean stripe?')
+  })
+
+  it('a rule of the user stays where it is: through init, sync, a check and uninstall', () => {
+    const mine = { '.cursor/rules/team.mdc': '---\nalwaysApply: true\n---\nUse tabs.\n', '.github/instructions/api.instructions.md': '---\napplyTo: "app/**"\n---\nReturn problem details.\n' }
+    for (const [path, text] of Object.entries(mine)) put(path, text)
+    git('add', '-A')
+    git('commit', '-qm', 'mine')
+    expect(run('init', '--yes', '--assistants', 'cursor,copilot').out).not.toContain('file of yours')
+    expect(existsSync(join(dir, '.cursor/rules/agents'))).toBe(true)
+    for (const args of [['sync', '--check'], ['sync', '--yes', '--force'], ['sync', '--check'], ['init', '--yes', '--assistants', 'cursor,copilot']]) {
+      const { code, out } = run(...args)
+      expect(code, out).toBe(0)
+      expect(out).not.toMatch(/file of yours|team\.mdc|api\.instructions/)
+    }
+    expect(run('uninstall', '--all', '--yes').code).toBe(0)
+    for (const [path, text] of Object.entries(mine)) expect(read(path)).toBe(text)
+    expect(git('status', '--short')).toBe('?? .opencastle.removed/\n')
+  })
+
+  it('reads the project although an agent was there before', () => {
+    put('.claude/agents/api-guru.md', AGENT)
+    expect(run('init', '--yes').code).toBe(0)
+    const facts = read('.opencastle/project.instructions.md')
+    expect(facts).toMatch(/express/i)
+    expect(facts).toContain('node --test')
+  })
+
+  it('in a folder of a project that is set up, points at the project', () => {
+    run('init', '--yes')
+    mkdirSync(join(dir, 'app'))
+    const inside = (...args: string[]): string => {
+      const r = spawnSync(process.execPath, [cli, ...args], { cwd: join(dir, 'app'), encoding: 'utf8', input: '', env: { ...process.env, HOME: home, NO_COLOR: '1' } })
+      return r.stdout + r.stderr
+    }
+    expect(inside()).toMatch(/set up in .*[^]*Next: cd \.\. && npx opencastle/)
+    expect(inside('init', '--yes')).toContain('is set up already, in')
+    expect(existsSync(join(dir, 'app/.opencastle'))).toBe(false)
+    expect(inside('init', '--yes', '--nested')).toContain('Created')
+  })
+
+  it('a lesson: named by review and explain, and gone for good once somebody deletes it', () => {
+    run('init', '--yes')
+    git('add', '-A')
+    git('commit', '-qm', 'opencastle')
+    // Where Claude Code keeps its memory of a repository.
+    const looked = /no memory at (\S+?),/.exec(run('promote', 'memory').out)?.[1].replace(/^~/, home) ?? ''
+    expect(looked).toContain('.claude')
+    mkdirSync(looked, { recursive: true })
+    const remember = (name: string, text: string): void => writeFileSync(join(looked, `${name}.md`), `---\nname: ${name}\ndescription: ${text}\ntype: project\n---\n${text}\n`)
+    remember('staging', 'The staging API allows ten requests a minute.')
+    remember('billing', `The live key is ${'sk_live_'}51HxQ2eLkdIwHu7ixAbCdEfGh.`)
+
+    const { out } = run('promote', 'memory')
+    const file = /Wrote (\.opencastle\/lessons\/\S+staging\S*\.md)/.exec(out)?.[1] ?? expect.fail(out)
+    expect(out).toMatch(/billing\S*: holds what looks like a Service Token/)
+    expect(readdirSync(join(dir, '.opencastle/lessons'))).toHaveLength(1)
+
+    expect(run('review').out).toContain('New lesson, for every assistant: “The staging API allows ten requests a minute.”')
+    const explained = run('explain').out
+    expect(explained).toMatch(/1 team lesson, by title ~\d+ tokens more/)
+    expect(explained).toMatch(/Runs on your machine[^]*When a Claude Code session ends, .*promote memory --json/)
+
+    rmSync(join(dir, file))
+    expect(run('promote', 'memory').out).toContain('its lesson was deleted here')
+    expect(existsSync(join(dir, file))).toBe(false)
+    expect(run('promote', 'memory', '--json').code).toBe(0)
+    expect(existsSync(join(dir, file))).toBe(false)
+    expect(run('promote', 'memory', '--force').out).toContain('Wrote')
+    // One that another branch has is not one that was deleted.
+    git('checkout', '-qb', 'work')
+    git('add', '-A')
+    git('commit', '-qm', 'lesson')
+    run('promote', 'memory')
+    git('checkout', '-q', '-')
+    expect(run('promote', 'memory').out).toContain('Wrote')
+    expect(git('status', '--short', '.opencastle/runs')).toBe('')
   })
 
   it('an assistant goes by the name people know it by', () => {

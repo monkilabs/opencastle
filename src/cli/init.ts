@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { existsSync, unlinkSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { multiselect, confirm, closePrompts, wentUnanswered, c } from './prompt.js'
-import { readManifest, writeManifest, createManifest, manifestMeaning } from './manifest.js'
+import { readManifest, writeManifest, createManifest, manifestMeaning, installAbove } from './manifest.js'
 import { copyDir, getOrchestratorRoot } from './copy.js'
 import { updateGitignore } from './gitignore.js'
 import { getCustomizationsTransform, getIncludedMcpServers, isPreselected } from './stack-config.js'
@@ -20,7 +20,7 @@ import { stripManagedBlock } from './managed-block.js'
 import { declaredManagedPaths } from './managed-paths.js'
 import { noteUnreadable, whyLeftAlone } from './unreadable-report.js'
 import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars, PROJECT_IDES_NOTE } from './layers.js'
-import { writeLessonRules, LESSON_RULES } from './lessons-rules.js'
+import { writeLessonRules, isLessonRule, LESSON_RULES } from './lessons-rules.js'
 import { memoryHooksDrift, memoryHookCommand, CLAUDE_SETTINGS, VSCODE_HOOK_FILE } from './memory-hooks.js'
 import { buildLock, writeLock, priorTeam } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
@@ -53,6 +53,7 @@ const INIT_HELP = `
     --customize, --reconfigure  Choose assistants and integrations by hand
     --yes, -y                   Accept the detected setup without asking
     --dry-run                   Show what it would write, and write nothing
+    --nested                    Set up this folder although a folder above it is set up
     --allow-downgrade           Re-run with this OpenCastle even though a newer one
                                 compiled the project
     --help, -h                  Show this help
@@ -220,7 +221,9 @@ async function describeWrites(
 ): Promise<string[]> {
   const kinds = new Map<string, number>()
   for (const key of items) {
-    const kind = key.split('/')[0]
+    const [kind, name] = key.split('/')
+    // Part of every workflow, and no file of its own.
+    if (name === 'shared-delivery-phase') continue
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
   }
   const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
@@ -285,6 +288,13 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // Check for existing installation
   const existing = await readManifest(projectRoot)
   let isReinit = false
+  const above = existing || args.includes('--nested') ? null : installAbove(projectRoot)
+  if (above) {
+    console.error(`\n  ${c.red('✗')} OpenCastle is set up already, in ${above}. Run it there: this folder is part of that project.`)
+    console.error(`    ${c.dim('To give this folder a setup of its own as well, add --nested.')}\n`)
+    closePrompts()
+    process.exit(1)
+  }
   if (existing) {
     if (!assumeYes) {
       const proceed = await confirm(
@@ -292,7 +302,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
         false
       )
       if (!proceed) {
-        console.log('  Aborted.')
+        console.log(`\n  Nothing changed. To see where you stand: ${c.cyan('npx opencastle')}. To compile again: ${c.cyan('npx opencastle sync')}.\n`)
         return
       }
     }
@@ -534,6 +544,13 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     process.exit(1)
   }
 
+  // Sampled before anything is written to `.opencastle/`. Read after the scaffold
+  // copy, this was true on every run including the first, so the project scan
+  // never ran: no tech-stack table, no key commands, not even the project name.
+  // Read after somebody's own agent had been moved in, the same happened to
+  // every project that had one.
+  const alreadyScaffolded = existsSync(resolve(projectRoot, '.opencastle', 'agents'))
+
   if (foreign.skills.length > 0) {
     adoptForeignSkills(projectRoot, foreign.skills)
     const n = foreign.skills.length
@@ -589,6 +606,8 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
         // A prompt of yours beside ours in `.github/prompts/` stays; only what a
         // target claims is at risk.
         if (adapter.ownsFile && !adapter.ownsFile(`${dir}${rel}`, projectRoot)) continue
+        // The lessons rule is ours, and written after the compile.
+        if (isLessonRule(`${dir}${rel}`)) continue
         inGeneratedDirs.add(resolve(projectRoot, dir, rel))
       }
     }
@@ -620,14 +639,6 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   const failedTargets: Array<{ ide: string; message: string }> = []
 
   // ── Scaffold customizations to .opencastle/ ──────────────────────────────
-  // Sampled before the copy below, which creates `.opencastle/agents` itself.
-  // Read after it, this was true on every run including the first, so the
-  // bootstrap guard downstream never let the project scan execute at all: no
-  // tech-stack table, no key commands, not even the project name. Every skill
-  // that wanted the package manager hardcoded one instead, because the file
-  // that was supposed to record it was never filled in.
-  const alreadyScaffolded = existsSync(resolve(projectRoot, '.opencastle', 'agents'))
-
   const custSrcDir = resolve(getOrchestratorRoot(pkgRoot), 'customizations')
   if (existsSync(custSrcDir)) {
     const custDestDir = resolve(projectRoot, '.opencastle')
