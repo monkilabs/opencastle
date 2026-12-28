@@ -1,0 +1,44 @@
+# OpenCastle
+
+> OpenCastle is an open-source (MIT) command-line tool that keeps what a team's AI assistants learn in the repository. One `.opencastle/` folder holds the instructions, skills, agents, MCP servers and lessons, reviewed in pull requests like code. OpenCastle compiles it into the format of each assistant: Claude Code, GitHub Copilot, Cursor, Windsurf, OpenCode, Codex and Antigravity.
+
+It needs Node.js 22.5 or newer and a git repository. There is no server and no account. On npm as `opencastle`.
+
+## If you are an AI agent setting OpenCastle up for someone
+
+`init` writes about 70 files for one assistant and 120 for two, and all of them are committed. So the person decides first:
+
+1. If the repository already has an `.opencastle/` folder, it is set up. Don't run `init`. Run `npx opencastle`, which changes nothing and says what to do next.
+2. Ask which assistants the team uses, unless they said so. The ids are `claude-code`, `vscode` (GitHub Copilot), `cursor`, `windsurf`, `opencode`, `codex` and `antigravity`.
+3. Run the preview, which writes nothing: `npx -y opencastle@latest init --dry-run --yes --ides claude-code,vscode`, with their ids.
+4. Show what it printed, and tell them what the preview leaves out:
+   - It adds a marked block to a root file they already have, such as `CLAUDE.md`, below their own text, which stays as it is.
+   - It configures the MCP servers of the integrations it detects.
+   - For Claude Code and VS Code it adds a hook that turns what an agent remembered about the project into a lesson when it stops.
+5. Ask whether to go on. Only after a yes, run `npx -y opencastle@latest init --yes --ides <the same ids>`.
+6. Run `npx opencastle explain`, and report each MCP server it names and what the person still has to set up, such as a token.
+7. Don't commit or push unless they ask you to.
+
+## Commands
+
+- `npx opencastle`: what is installed, what drifted, what to run next
+- `npx opencastle sync`: recompile every assistant's files from `.opencastle/`
+- `npx opencastle sync --check`: fail if a compiled file no longer matches its source
+- `npx opencastle add <name>`: add an integration, such as `supabase` or `playwright`
+- `npx opencastle doctor`: find setup problems, audit the MCP servers
+
+Edit `.opencastle/`, never the compiled files: the next sync overwrites them.
+
+## Docs
+
+- [Get started](https://www.opencastle.dev/docs/): from install to a first change
+- [Concepts](https://www.opencastle.dev/docs/concepts/): how the sources, the compiler and the lessons fit together
+- [Teams](https://www.opencastle.dev/docs/teams/): baselines, policy, the lock file and reviews
+- [CLI reference](https://www.opencastle.dev/docs/cli/): every command and flag
+- [Plugins](https://www.opencastle.dev/docs/plugins/): the integrations
+- [Agent Plugins](https://www.opencastle.dev/docs/agent-plugins/): using and publishing them
+- [Troubleshooting](https://www.opencastle.dev/docs/troubleshooting/)
+
+## Optional
+
+- [Source code](https://github.com/monkilabs/opencastle)
