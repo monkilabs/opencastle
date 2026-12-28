@@ -32,16 +32,23 @@ const SECRET_PATTERNS: SecretPatternEntry[] = [
     pattern: /(?:api[_-]?key|apikey)\s*[=:]\s*['"]?[A-Za-z0-9_-]{20,}/i,
   },
   { name: 'Bearer Token', pattern: /[Bb]earer\s+[A-Za-z0-9\-._~+/]+=*/ },
-  { name: 'Private Key', pattern: /-----BEGIN (?:RSA|EC|OPENSSH) PRIVATE KEY-----/ },
+  { name: 'Private Key', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
   {
+    // Any URL with a password in it, whatever its scheme. A placeholder is none: ${DB_PASSWORD}, <password>, ***.
     name: 'Connection String',
-    // eslint-disable-next-line no-useless-escape
-    pattern: /(?:postgres|mysql|mongodb|redis):\/\/[^\s]+:[^\s]+@/,
+    pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:(?![<$*{%])[^\s@/]+@[^\s@]/i,
   },
+  { name: 'Slack Webhook', pattern: /hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9]+\/[A-Za-z0-9/]+/i },
+  { name: 'Discord Webhook', pattern: /discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+/i },
   { name: 'GitHub Token', pattern: /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36,}/ },
   {
     name: 'Generic Password',
     pattern: /(?:password|passwd|pwd)\s*[=:]\s*['"]?[^\s'"]{8,}/i,
+  },
+  {
+    // As a person writes it: "the password is Winter2026!". A word alone is prose ("the password is required").
+    name: 'Password in a sentence',
+    pattern: /\b(?:password|passwd|passphrase|passcode|pin)\b[^.\n]{0,40}?\b(?:is|are)\s+[`'"]?(?=[^\s`'"]*\d)[^\s`'"]{4,}/i,
   },
   { name: 'Slack Token', pattern: /xox[bprs]-[A-Za-z0-9-]{10,}/i },
   {

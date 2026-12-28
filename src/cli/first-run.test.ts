@@ -48,6 +48,29 @@ describe.skipIf(!cliBuilt)('the first minutes', () => {
     for (const d of [dir, home]) rmSync(d, { recursive: true, force: true })
   })
 
+  it('a command run in a subfolder says where the project is', () => {
+    run('init', '--yes')
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    for (const args of [['sync'], ['uninstall', '--all', '--yes']]) {
+      const r = spawnSync(process.execPath, [cli, ...args], { cwd: join(dir, 'src'), encoding: 'utf8', env: { ...process.env, HOME: home, NO_COLOR: '1' } })
+      expect(r.status).toBe(1)
+      expect(r.stdout + r.stderr).toMatch(/OpenCastle is set up in \S+, and this is a folder inside of it/)
+    }
+  })
+
+  it('sync names the files it is about to change, add and remove, before it asks', () => {
+    run('init', '--yes')
+    writeFileSync(join(dir, '.claude/skills/unslop/SKILL.md'), 'changed\n')
+    rmSync(join(dir, '.claude/agents/reviewer.agent.md'))
+    put('.claude/commands/oc/mine.md', 'mine\n')
+    for (const args of [['sync', '--dry-run'], ['sync', '--yes']]) {
+      const { out } = run(...args)
+      expect(out).toMatch(/edit made in them lost:\n +~ \.claude\/skills\/unslop\/SKILL\.md\n/)
+      expect(out).toMatch(/Adds:\n +\+ \.claude\/agents\/reviewer\.agent\.md\n/)
+      expect(out).toMatch(/Removes:\n +- \.claude\/commands\/oc\/mine\.md\n/)
+    }
+  })
+
   it('init says every place it writes to, the hook with its command, and how to undo it, and what it says is what it does', () => {
     const { code, out } = run('init', '--dry-run')
     expect(code).toBe(0)

@@ -608,7 +608,7 @@ async function compareProject(
       // the two cannot disagree: `doctor` failed on a remote server Claude Code
       // never loads while this reported every file matching its source, and CI —
       // the one place a team would see it — stayed green.
-      const audit = auditMcpConfig(parsed, ide as IdeChoice, included, team, priorIntegrations(projectRoot))
+      const audit = auditMcpConfig(parsed, ide as IdeChoice, included, team, priorIntegrations(projectRoot, rel))
       // Everything `sync` would change in the file, in one entry: entries it
       // moves forward, and plugin servers the stack dropped, which it deletes.
       // Leaving the second out let `doctor` say "sync removes it" while this

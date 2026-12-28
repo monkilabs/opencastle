@@ -58,16 +58,93 @@ describe.skipIf(!cliBuilt)('init and the files already there', () => {
     expect(readFileSync(join(projectRoot, '.cursor', 'rules', 'team.mdc'), 'utf8')).toContain('Use tabs.')
   })
 
-  it('names a file of yours in a folder that only OpenCastle writes, and leaves it in place', () => {
+  it('moves a rule of yours out of a folder that only OpenCastle writes, and says so', () => {
     mkdirSync(join(projectRoot, '.cursor', 'rules', 'agents'), { recursive: true })
     writeFileSync(join(projectRoot, '.cursor', 'rules', 'agents', 'mine.mdc'), 'Mine.\n')
 
     const out = run('init', '--yes')
 
-    expect(out).toContain('1 file of yours is in a directory OpenCastle generates')
-    expect(out).toContain('.cursor/rules/agents/mine.mdc')
-    expect(out).toContain('The next sync removes it')
-    expect(existsSync(join(projectRoot, '.cursor', 'rules', 'agents', 'mine.mdc'))).toBe(true)
+    expect(out).toMatch(/\.cursor\/rules\/agents\/mine\.mdc +to \.cursor\/rules\/team-agents\/mine\.mdc/)
+    run('sync', '--yes', '--force')
+    expect(readFileSync(join(projectRoot, '.cursor', 'rules', 'team-agents', 'mine.mdc'), 'utf8')).toBe('Mine.\n')
+  })
+
+  it('loses nothing of yours that has the name of something of its own', () => {
+    const put = (path: string, text: string): void => {
+      mkdirSync(join(projectRoot, path, '..'), { recursive: true })
+      writeFileSync(join(projectRoot, path), text)
+    }
+    const read = (path: string): string => readFileSync(join(projectRoot, path), 'utf8')
+    const skill = (name: string, text: string): string => `---\nname: ${name}\ndescription: ${text}\n---\n\n${text}\n`
+    put('.claude/skills/frontend-design/SKILL.md', skill('frontend-design', 'Our brand'))
+    put('.claude/skills/frontend-design/colours.md', 'Teal.\n')
+    put('.github/skills/git-workflow/SKILL.md', skill('git-workflow', 'Our branches'))
+    put('.github/skills/frontend-design/SKILL.md', skill('frontend-design', 'An older copy'))
+    put('.github/agents/reviewer.agent.md', skill('reviewer', 'Our reviewer'))
+    put('.claude/agents/team/deep.md', skill('deep', 'Digs deep'))
+    put('.github/instructions/general.instructions.md', '---\napplyTo: "**"\n---\nOur general rules.\n')
+    put('.cursor/rules/general.mdc', '---\nalwaysApply: true\n---\nOur general rules for Cursor.\n')
+    put('.windsurf/rules/general.md', 'Our general rules for Windsurf.\n')
+    put('.mcp.json', JSON.stringify({ mcpServers: { 'chrome-devtools': { command: 'npx', args: ['-y', 'chrome-devtools-mcp@latest'] } } }, null, 2))
+    put('package.json', JSON.stringify({ name: 'shop', dependencies: { next: '15.0.0' } }))
+
+    const ides = 'claude-code,vscode,cursor,windsurf'
+    const plan = run('init', '--dry-run', '--assistants', ides)
+    const out = run('init', '--yes', '--assistants', ides)
+    const kept: Array<[string, string, string]> = [
+      ['.claude/skills/frontend-design', '.opencastle/skills/frontend-design/', 'Our brand'],
+      ['.github/skills/git-workflow', '.opencastle/skills/git-workflow/', 'Our branches'],
+      ['.github/skills/frontend-design', '.opencastle/kept/.github/skills/frontend-design', 'An older copy'],
+      ['.github/agents/reviewer.agent.md', '.opencastle/agents/reviewer-2.agent.md', 'Our reviewer'],
+      ['.claude/agents/team/deep.md', '.opencastle/agents/deep.agent.md', 'Digs deep'],
+      ['.github/instructions/general.instructions.md', '.github/instructions/team-general.instructions.md', 'Our general rules.'],
+      ['.cursor/rules/general.mdc', '.cursor/rules/team-general.mdc', 'Our general rules for Cursor.'],
+      ['.windsurf/rules/general.md', '.windsurf/rules/team-general.md', 'Our general rules for Windsurf.'],
+    ]
+    const file = (to: string): string => (/\.(md|mdc)$/.test(to) ? to : join(to, 'SKILL.md'))
+    for (const [from, to] of kept) {
+      for (const said of [plan, out]) expect(said).toMatch(new RegExp(`→ ${from.replaceAll('.', '\\.')} +to ${to.replaceAll('.', '\\.')}\n`))
+    }
+    for (const round of ['after init', 'after sync']) {
+      for (const [, to, text] of kept) expect(read(file(to)), `${to} ${round}`).toContain(text)
+      expect(read('.github/skills/frontend-design/SKILL.md'), round).toContain('Our brand')
+      expect(read('.claude/skills/frontend-design/colours.md'), round).toBe('Teal.\n')
+      expect(read('.github/agents/reviewer.agent.md'), round).not.toContain('Our reviewer')
+      expect(run('sync', '--check')).toContain('match')
+      run('sync', '--yes', '--force')
+    }
+
+    run('uninstall', '--all', '--yes')
+    expect(read('.claude/skills/frontend-design/SKILL.md')).toContain('Our brand')
+    expect(read('.cursor/rules/team-general.mdc')).toContain('Our general rules for Cursor.')
+    expect(read('.claude/agents/deep.md')).toContain('Digs deep')
+    expect(JSON.parse(read('.mcp.json')).mcpServers).toHaveProperty('chrome-devtools')
+    expect(JSON.parse(read('.mcp.json')).mcpServers).not.toHaveProperty('next-devtools')
+  })
+
+  it('does not take for yours what a run left that stopped before it was done', () => {
+    writeFileSync(join(projectRoot, 'CLAUDE.md'), '# House rules\n')
+    run('init', '--yes')
+    for (const f of ['manifest.json', 'lock.json']) rmSync(join(projectRoot, '.opencastle', f))
+    const out = run('init', '--yes')
+    expect(out).not.toContain('Yours, and moves')
+    expect(existsSync(join(projectRoot, '.opencastle', 'agents', 'reviewer-2.agent.md'))).toBe(false)
+  })
+
+  it('says that it writes .env, with the names, before it asks', () => {
+    writeFileSync(join(projectRoot, 'CLAUDE.md'), '# House rules\n')
+    mkdirSync(join(projectRoot, '.github', 'workflows'), { recursive: true })
+    writeFileSync(join(projectRoot, '.github', 'workflows', 'ci.yml'), 'name: CI\n')
+    const out = run('init', '--dry-run')
+    expect(out).toMatch(/\+ \.env +an empty line for [A-Z_]+/)
+    expect(existsSync(join(projectRoot, '.env'))).toBe(false)
+  })
+
+  it('says that a folder inside of a repository is rarely the right place', () => {
+    mkdirSync(join(projectRoot, 'app'))
+    const out = execFileSync('node', [cli, 'init', '--dry-run'], { cwd: join(projectRoot, 'app'), encoding: 'utf8', env: { ...process.env, HOME: home, NO_COLOR: '1' } })
+    expect(out).toContain('This is a folder inside of a repository')
+    expect(run('init', '--dry-run')).not.toContain('This is a folder inside')
   })
 
   it('says nothing of the kind when there is nothing of yours there', () => {

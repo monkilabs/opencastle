@@ -1,4 +1,4 @@
-import { isAbsolute, resolve, relative } from 'node:path'
+import { isAbsolute, join, resolve, relative } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { existsSync, unlinkSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -7,7 +7,8 @@ import { readManifest, writeManifest, createManifest, manifestMeaning, installAb
 import { copyDir, getOrchestratorRoot } from './copy.js'
 import { updateGitignore } from './gitignore.js'
 import { getCustomizationsTransform, getIncludedMcpServers, isPreselected } from './stack-config.js'
-import { getMcpConfigRelPath } from './mcp.js'
+import { containerKeyFor, getMcpConfigRelPath } from './mcp.js'
+import { parseMcpConfigText } from './mcp-file.js'
 import { getPluginsBySubCategory } from '../orchestrator/plugins/index.js'
 import type { PluginConfig } from '../orchestrator/plugins/types.js'
 import { detectRepoInfo, mergeStackIntoRepoInfo, formatRepoInfo, buildDetectedToolsSet, detectCurrentIde, detectAssistantConfigs } from './detect.js'
@@ -22,8 +23,9 @@ import { noteUnreadable, whyLeftAlone } from './unreadable-report.js'
 import { resolveSources, materialize, hasErrors, formatIssues, requiredEnvVars, PROJECT_IDES_NOTE } from './layers.js'
 import { writeLessonRules, isLessonRule, LESSON_RULES } from './lessons-rules.js'
 import { memoryHooksDrift, memoryHookCommand, CLAUDE_SETTINGS, VSCODE_HOOK_FILE } from './memory-hooks.js'
-import { buildLock, writeLock, priorTeam } from './lock.js'
-import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
+import { buildLock, writeLock, priorTeam, readLock } from './lock.js'
+import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders, inTheWay, moveAside, type Fresh } from './foreign-skills.js'
+import { isCompiledRule } from './own-rules.js'
 import { parseVersion, compareVersions } from './version-range.js'
 import { COMMAND_NAMESPACE } from './command-namespace.js'
 import { parseIdesFlag, readTeamTargets, isIdeId } from './targets.js'
@@ -218,6 +220,7 @@ async function describeWrites(
   ides: readonly IdeChoice[],
   items: Iterable<string>,
   servers: ReadonlySet<string>,
+  envVars: readonly string[],
 ): Promise<string[]> {
   const kinds = new Map<string, number>()
   for (const key of items) {
@@ -248,6 +251,7 @@ async function describeWrites(
     if (ide === 'vscode') rows.set(VSCODE_HOOK_FILE, `a hook: when an agent stops, it runs "${memoryHookCommand(projectRoot, version)}"`)
   }
   rows.set('.gitignore', 'the folders that stay on your machine')
+  if (envVars.length > 0 && !isTrackedByGit(projectRoot, '.env')) rows.set('.env', `an empty line for ${envVars.join(', ')}, for you to fill in. Git ignores this file, and uninstall leaves it`)
   const width = Math.max(...[...rows.keys()].map((p) => p.length))
   const hasHook = ides.some((id) => id === 'claude-code' || id === 'vscode')
   return [
@@ -422,17 +426,42 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // folders of a dropped target too: what OpenCastle did not write there
   // stays, and the team gets the skills and agents among it.
   const keptFramework = (await declaredManagedPaths(ides)).framework
-  const findForeign = (framework: readonly string[]) => ({
-    skills: foreignSkills(projectRoot, skillFolders(framework), new Set(resolved.items.keys())),
-    agents: foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys())),
-  })
+  // Into the folders of a target that no run compiled for, nothing of ours was
+  // written yet, so what stands there is somebody's, whatever it is called.
+  const compiledFor = [...new Set([...recordedIdes, ...(readLock(projectRoot)?.targets ?? [])])].filter(isIdeId)
+  const written = new Set((await declaredManagedPaths(compiledFor)).framework.map((p) => p.replace(/\/$/, '')))
+  const fresh: Fresh = {
+    has: (folder) => !written.has(folder),
+    source: (key) => {
+      const item = resolved.items.get(key)
+      // An integration's skill is one file, any other a folder.
+      return item && (item.kind === 'skills' && !item.path.endsWith('.md') ? join(item.path, 'SKILL.md') : item.path)
+    },
+  }
+  const findForeign = (framework: readonly string[]) => {
+    const skills = foreignSkills(projectRoot, skillFolders(framework), new Set(resolved.items.keys()), fresh)
+    const rules = framework.filter((p) => /(^|\/)(rules|instructions)\/?$/.test(p)).map((p) => p.replace(/\/$/, ''))
+    return {
+      skills,
+      agents: foreignAgents(projectRoot, agentFolders(framework), new Set(resolved.items.keys()), fresh),
+      moved: inTheWay(projectRoot, { rules, skills: skillFolders(framework) }, (rel, folder) => !isLessonRule(rel) && isCompiledRule(rel, folder, projectRoot), skills, fresh),
+    }
+  }
   let foreign = findForeign([...keptFramework, ...drop.folders])
   const adoptedAs = (): Map<string, string> => new Map([
     ...foreign.skills.map((f): [string, string] => [f.from, `.opencastle/skills/${f.name}/`]),
     ...foreign.agents.map((a): [string, string] => [a.from, `.opencastle/agents/${a.name}.agent.md`]),
+    ...foreign.moved.map((m): [string, string] => [m.from, m.to]),
   ])
+  /** Said before the question: these are the only files of somebody's that end up in another place. */
+  const describeMoves = (): string[] => {
+    const moves = [...adoptedAs()]
+    if (moves.length === 0) return []
+    const width = Math.max(...moves.map(([from]) => from.length))
+    return ['', `  ${c.bold('Yours, and moves:')} ${c.dim('a skill or an agent to where every assistant gets it, a rule to a name of its own')}`, ...moves.map(([from, to]) => `    ${c.yellow('→')} ${from.padEnd(width)}  ${c.dim(`to ${to}`)}`)]
+  }
 
-  const writes = await describeWrites(projectRoot, pkg.version, ides, resolved.items.keys(), getIncludedMcpServers(stack, combinedRepoInfo))
+  const writes = await describeWrites(projectRoot, pkg.version, ides, resolved.items.keys(), getIncludedMcpServers(stack, combinedRepoInfo), requiredEnvVars(resolved, stack, combinedRepoInfo).map((v) => v.envVar))
   /** Without a terminal nobody can answer, and silence is no consent to 60 files. */
   const stopUnanswered = (): never => {
     console.error(`\n  ${c.red('✗')} There is nobody to ask, so nothing was written. To accept this without being asked, add --yes.\n`)
@@ -448,6 +477,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     if (idesNote) printIdesNote(idesNote)
     console.log()
     for (const line of describeDrop(drop, dropWhy, adoptedAs(), dryRun)) console.log(line)
+    if (!dryRun) for (const line of describeMoves()) console.log(line)
     if (dropped.length > 0 && !dryRun && flagIdes) {
       // `--ides` said which targets stay, so this asks about the plan, as the
       // default flow does: "no" leaves everything as it is. Asking only about
@@ -498,9 +528,11 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     if (idesNote) printIdesNote(idesNote)
 
     console.log('')
-    for (const line of writes) console.log(line)
+    for (const line of [...writes, ...describeMoves()]) console.log(line)
     if (!existsSync(resolve(projectRoot, '.git')) && !insideGit(projectRoot)) {
       console.log(`\n  ${c.yellow('!')} This folder is in no Git repository. These files are meant to be committed, so run git init first, or go to your project's folder.`)
+    } else if (!existing && !existsSync(resolve(projectRoot, '.git'))) {
+      console.log(`\n  ${c.yellow('!')} This is a folder inside of a repository. An assistant that is opened at the top won't load most of this, so usually OpenCastle is set up there.`)
     }
     console.log('')
     if (!assumeYes && !dryRun) {
@@ -526,8 +558,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
 
   // ── Dry run ─────────────────────────────────────────────────────
   if (dryRun) {
-    if (customize) for (const line of writes) console.log(line)
-    for (const [from, to] of adoptedAs()) console.log(`  ${c.green('=')} ${from} ${c.dim(`is yours, and moves to ${to}`)}`)
+    if (customize) for (const line of [...writes, ...describeMoves()]) console.log(line)
     console.log(`\n  ${c.dim('No files were written.')}\n`)
     closePrompts()
     return
@@ -551,6 +582,23 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   // every project that had one.
   const alreadyScaffolded = existsSync(resolve(projectRoot, '.opencastle', 'agents'))
 
+  // What each MCP config held before a target's first compile stays its owner's.
+  const ownServers: Record<string, string[]> = { ...existing?.ownServers }
+  for (const ide of ides) {
+    const rel = getMcpConfigRelPath(ide)
+    if (compiledFor.includes(ide) || !existsSync(resolve(projectRoot, rel))) continue
+    try {
+      const servers = Object.keys((parseMcpConfigText(await readFile(resolve(projectRoot, rel), 'utf8'), rel)[containerKeyFor(ide)] ?? {}) as object)
+      if (servers.length > 0) ownServers[rel] = [...new Set([...(ownServers[rel] ?? []), ...servers])].sort()
+    } catch {
+      // Unreadable: named by the compile, which leaves it alone.
+    }
+  }
+
+  if (foreign.moved.length > 0) {
+    moveAside(projectRoot, foreign.moved)
+    for (const m of foreign.moved) console.log(`  ${c.green('✓')} Kept ${m.from} ${c.dim(`as ${m.to}`)}`)
+  }
   if (foreign.skills.length > 0) {
     adoptForeignSkills(projectRoot, foreign.skills)
     const n = foreign.skills.length
@@ -559,6 +607,12 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
   }
   if (foreign.agents.length > 0) {
     adoptForeignAgents(projectRoot, foreign.agents)
+    // One that has the file name of an agent of ours makes room, or the compile
+    // leaves it there under our name, for the next sync to replace.
+    for (const a of foreign.agents) {
+      const name = /([^/]+)\.agent\.md$/.exec(a.from)?.[1]
+      if (name && resolved.items.has(`agents/${name}`) && keptFramework.some((folder) => a.from.startsWith(folder))) unlinkSync(resolve(projectRoot, a.from))
+    }
     const n = foreign.agents.length
     console.log(`  ${c.green('✓')} Kept ${n === 1 ? 'your agent' : `your ${n} agents`}, in .opencastle/agents/, so every assistant gets ${n === 1 ? 'it' : 'them'}:`)
     for (const a of foreign.agents) console.log(`     ${c.dim(`${a.from} → .opencastle/agents/${a.name}.agent.md`)}`)
@@ -869,6 +923,7 @@ export default async function init({ pkgRoot, args }: CliContext): Promise<void>
     .map(([rel]) => rel)
     .filter((rel) => existsSync(resolve(projectRoot, rel)))
   manifest.createdConfigs = [...new Set([...createdConfigs, ...createdNow])]
+  if (Object.keys(ownServers).length > 0) manifest.ownServers = ownServers
   // `installedAt` likewise: re-running `init` is a reconfigure, not a first
   // install, and resetting it threw away when the project actually adopted the tool.
   if (existing?.installedAt) manifest.installedAt = existing.installedAt

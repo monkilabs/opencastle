@@ -162,6 +162,12 @@ export interface Manifest {
    */
   createdConfigs?: string[];
   /**
+   * The servers each MCP config held when `init` first came to it, by the
+   * config's path. One under an integration's name can read exactly as we would
+   * write it, and only this says that it is the user's to keep.
+   */
+  ownServers?: Record<string, string[]>;
+  /**
    * The namespace this install's commands are compiled under — `oc`. Absent on
    * a project a release before the namespace compiled, which is how `sync`
    * knows to look for the un-namespaced commands it left (`/bug-fix` beside

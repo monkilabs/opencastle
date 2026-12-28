@@ -20,8 +20,14 @@
   <a href="docs/quickstart.md">Quickstart</a> &middot;
   <a href="https://www.opencastle.dev/docs/">Docs</a> &middot;
   <a href="ARCHITECTURE.md">Architecture</a> &middot;
-  <a href="#contributing">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
+
+<div align="center">
+
+**English** · [Español](i18n/README.es.md) · [Português (Brasil)](i18n/README.pt-BR.md) · [Français](i18n/README.fr.md) · [Deutsch](i18n/README.de.md) · [简体中文](i18n/README.zh-CN.md)
+
+</div>
 
 Your AI assistant remembers the build that needs a flag and the staging API that rate-limits, but only on your machine. OpenCastle turns what it learned into files in your repository. You review them in a pull request like code, and every teammate's assistant reads them before its next task.
 
@@ -46,7 +52,7 @@ Every assistant gets its own files. For Claude Code that's about 60, for three a
 | `.claude/settings.json` | A hook. When a session ends, it runs `opencastle promote memory`, which writes the lessons |
 | `.mcp.json` | MCP servers for the tools you use |
 
-Then type `/oc:bootstrap-customizations` once in Claude Code or Copilot Chat. An agent fills in what the code couldn't say.
+Then type `/oc:bootstrap-customizations` once in Claude Code or Copilot Chat. An agent fills in what the code couldn't say. In a new, empty project, leave that for later.
 
 **Changed your mind?** `npx opencastle uninstall` takes it out again. Your own text, rules, skills and agents stay, and what you wrote in `.opencastle/` is kept in `.opencastle.removed/`.
 

@@ -1,7 +1,7 @@
 import { isAbsolute, resolve, relative, join, dirname } from 'node:path'
 import { existsSync, rmSync } from 'node:fs'
 import { readFile, mkdir, writeFile, unlink, copyFile, readdir, rm } from 'node:fs/promises'
-import { readManifest, writeManifest, manifestMeaning } from './manifest.js'
+import { readManifest, writeManifest, manifestMeaning, notSetUpHere } from './manifest.js'
 import { multiselect, confirm, closePrompts, stdinIsExhausted, c } from './prompt.js'
 import { isLegacyStack, migrateStackConfig, IDE_LABELS } from './types.js'
 import { TECH_PLUGINS, TEAM_PLUGINS } from '../orchestrator/plugins/index.js'
@@ -30,6 +30,7 @@ import {
   type ResolvedSources,
 } from './layers.js'
 import type { TeamIssue } from './team-config.js'
+import { buildCheckReport, type Drift } from './sync-check.js'
 import { buildLock, writeLock, readLock, LOCK_REL, priorTeam, priorIntegrations } from './lock.js'
 import { adoptForeignSkills, foreignSkills, skillFolders, adoptForeignAgents, foreignAgents, agentFolders } from './foreign-skills.js'
 import { parseVersion, compareVersions } from './version-range.js'
@@ -129,6 +130,21 @@ async function restoreMissingCustomizations(
   }
 }
 
+/** Each file a run is about to change, add or remove, by name: a count said nothing about whose they are. */
+function describeDifferences(drift: readonly Drift[], most: number): string[] {
+  const files = drift.filter((d) => !d.origin || d.origin === 'memory')
+  const groups: Array<[string, string, Drift[]]> = [
+    [c.yellow('~'), 'Changes, with any edit made in them lost', files.filter((d) => d.kind === 'changed' || d.kind === 'outdated')],
+    [c.green('+'), 'Adds', files.filter((d) => d.kind === 'missing')],
+    [c.red('-'), 'Removes', files.filter((d) => d.kind === 'extra')],
+  ]
+  return groups.flatMap(([sign, title, of]) => {
+    const paths = [...new Set(of.map((d) => d.path))]
+    if (paths.length === 0) return []
+    return ['', `  ${title}:`, ...paths.slice(0, most).map((p) => `    ${sign} ${p}`), ...(paths.length > most ? [`    ${c.dim(`… and ${paths.length - most} more`)}`] : [])]
+  })
+}
+
 export default async function update({
   pkgRoot,
   args,
@@ -149,7 +165,7 @@ export default async function update({
   const manifest = await readManifest(projectRoot)
   if (!manifest) {
     console.error(
-      `  ${c.red('✗')} No OpenCastle installation found. Run "npx opencastle init" first.`
+      `  ${c.red('✗')} ${notSetUpHere(projectRoot)}`
     )
     process.exit(1)
   }
@@ -313,7 +329,14 @@ export default async function update({
   // saying everything matches over them, while `sync --check` fails on them,
   // told the user the opposite of the check.
   let forAPerson = 0
+  /** What differs from a fresh compile, for the plan below. Undefined when the comparison failed. */
+  let differs: Drift[] | undefined
   const needsSync = await (async () => {
+    try {
+      differs = (await buildCheckReport(pkgRoot, projectRoot)).drift
+    } catch {
+      // Named or not, the work gets done; the errors below say what is wrong.
+    }
     if (manifest.version !== pkg.version || forceFlag || reconfigureFlag) return true
     // A generated config that will not parse is work outstanding, and the drift
     // checker cannot see it: MCP configs are `customizable` paths, so they are
@@ -355,17 +378,12 @@ export default async function update({
     // earlier release wrote it, whose default has since changed. `doctor`
     // prescribes this command for those — a package missing from npm, a remote
     // server Claude Code cannot load — so the short-circuit must see them.
-    try {
-      const { buildCheckReport } = await import('./sync-check.js')
-      const report = await buildCheckReport(pkgRoot, projectRoot)
-      forAPerson = report.drift.filter((d) => d.origin === 'mcp' && d.kind === 'unreducible').length
-      // Not a broken MCP server only a person can fix: recompiling cannot clear
-      // it, and doing so on every run rewrote the committed manifest for nothing.
-      return report.drift.some((d) => !(d.origin === 'mcp' && d.kind === 'unreducible'))
-    } catch {
-      // If the comparison itself fails, err towards doing the work.
-      return true
-    }
+    // If the comparison itself failed, err towards doing the work.
+    if (!differs) return true
+    forAPerson = differs.filter((d) => d.origin === 'mcp' && d.kind === 'unreducible').length
+    // Not a broken MCP server only a person can fix: recompiling cannot clear
+    // it, and doing so on every run rewrote the committed manifest for nothing.
+    return differs.some((d) => !(d.origin === 'mcp' && d.kind === 'unreducible'))
   })()
 
   const assumeYes = args.includes('--yes')
@@ -540,6 +558,7 @@ export default async function update({
     // overwrite before a sync that rewrites nothing read as a contradiction.
     console.log(`  ${c.dim('Framework files are recompiled from source; edits there are replaced.')}`)
     console.log(`  ${c.dim('Customization files will be preserved.')}`)
+    for (const line of describeDifferences(differs ?? [], dryRun ? Infinity : 12)) console.log(line)
   }
   console.log()
 
@@ -549,7 +568,7 @@ export default async function update({
     // CLAUDE.md under `framework`, so the dry run was previewing the very
     // mislabelling the rest of this command exists to correct.
     const preview = await resolveManagedPaths({ ...manifest, ides })
-    console.log(`  ${c.dim('[dry-run]')} Framework files that would be updated:\n`)
+    console.log(`  ${c.dim('[dry-run]')} Folders and files it compiles into:\n`)
     for (const p of preview.framework) {
       console.log(`    ${c.yellow('↻')} ${p}`)
     }
@@ -714,7 +733,7 @@ export default async function update({
         for (const step of [
           () => updateSkillMatrixFile(projectRoot, ide, newStack),
           async () => {
-            const outcome = await rebuildMcpConfig(projectRoot, ide as IdeChoice, newStack, repoInfo, source.mcp, given)
+            const outcome = await rebuildMcpConfig(projectRoot, ide as IdeChoice, newStack, repoInfo, source.mcp, priorIntegrations(projectRoot, getMcpConfigRelPath(ide as IdeChoice)))
             for (const key of outcome.upgraded) upgradedServers.add(key)
             for (const key of outcome.removed) removedServers.add(key)
             for (const key of outcome.teamWritten) teamWritten.add(key)

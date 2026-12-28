@@ -33,6 +33,7 @@ import type { CliContext, DoctorCheck, IdeChoice, Manifest } from './types.js';
 import { IDE_LABELS } from './types.js';
 import { c } from './prompt.js';
 import { readLock, priorIntegrations } from './lock.js';
+import { getMcpConfigRelPath } from './mcp.js';
 import { rootFileLink } from './root-files.js';
 
 // ── Styled output helpers ─────────────────────────────────────
@@ -988,7 +989,7 @@ export async function runAdapterChecks(
         ide as IdeChoice,
         includedServers(manifest),
         state ? teamAuditContext(state, ide as IdeChoice) : undefined,
-        priorIntegrations(projectRoot),
+        priorIntegrations(projectRoot, getMcpConfigRelPath(ide as IdeChoice)),
       ),
     );
   }
@@ -1123,7 +1124,7 @@ export default async function doctor({ pkgRoot, args }: CliContext): Promise<voi
           ide as IdeChoice,
           includedServers(manifest),
           state ? teamAuditContext(state, ide as IdeChoice) : undefined,
-          priorIntegrations(projectRoot),
+          priorIntegrations(projectRoot, getMcpConfigRelPath(ide as IdeChoice)),
         ),
       );
 

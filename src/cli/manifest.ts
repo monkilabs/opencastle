@@ -109,6 +109,12 @@ export function createManifest(version: string, ide: string, ides?: string[]): M
   };
 }
 
+/** What a command says that found no setup: how to make one, or that it is run in a subfolder of a project that has one. */
+export function notSetUpHere(projectRoot: string): string {
+  const above = installAbove(projectRoot)
+  return above ? `OpenCastle is set up in ${above}, and this is a folder inside of it. Run the command there.` : 'OpenCastle is not set up here. Start with: npx opencastle init'
+}
+
 /** The nearest folder above that OpenCastle is set up in, inside the same Git repository. */
 export function installAbove(projectRoot: string): string | null {
   for (let dir = projectRoot; !existsSync(join(dir, '.git')) && dirname(dir) !== dir; ) {

@@ -360,6 +360,9 @@ export function auditMcpConfig(
           // that would not write a server the stack leaves out.
           plugin = undefined
         }
+      } else if (given && !given.has(server) && !given.has(ownKey)) {
+        // In the stack, and not of our making: it stood here before OpenCastle.
+        plugin = undefined
       } else if (upgradeGeneratedServers({ [server]: structuredClone(entry) }, ide, new Set([ownKey])).length > 0) {
         sync = 'replaces'
       }

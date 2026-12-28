@@ -6,12 +6,12 @@ It needs Node.js 22.5 or newer and a git repository. There is no server and no a
 
 ## If you are an AI agent setting OpenCastle up for someone
 
-`init` writes about 70 files for one assistant and 120 for two, and all of them are committed. So the person decides first:
+`init` writes about 60 files for one assistant and 170 for three, and all of them are committed. So the person decides first:
 
 1. If the repository already has an `.opencastle/` folder, it is set up. Don't run `init`. Run `npx opencastle`, which changes nothing and says what to do next.
 2. Ask which assistants the team uses, unless they said so. The ids are `claude-code`, `vscode` (GitHub Copilot), `cursor`, `windsurf`, `opencode`, `codex` and `antigravity`.
 3. Run the preview, which writes nothing: `npx -y opencastle@latest init --dry-run --yes --ides claude-code,vscode`, with their ids.
-4. Show what it printed: every place it writes to, the MCP servers, and the hook it adds for Claude Code and VS Code, with the command that hook runs. Say that `npx opencastle uninstall` takes it all out again.
+4. Show what it printed: every place it writes to, which files of theirs move to another place, the MCP servers, and the hook it adds for Claude Code and VS Code, with the command that hook runs. Say that `npx opencastle uninstall` takes it all out again.
 5. Ask whether to go on. Only after a yes, run `npx -y opencastle@latest init --yes --ides <the same ids>`.
 6. Run `npx opencastle explain`, and report each MCP server it names and what the person still has to set up, such as a token.
 7. Don't commit or push unless they ask you to.

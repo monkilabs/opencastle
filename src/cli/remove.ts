@@ -1,7 +1,7 @@
 import { resolve, relative, dirname } from 'node:path'
 import { unlink, readFile, rename } from 'node:fs/promises'
 import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { readManifest } from './manifest.js'
+import { installAbove, notSetUpHere, readManifest } from './manifest.js'
 import { removeDirIfExists } from './copy.js'
 import { removeGitignoreBlock, predictGitignoreStrip, LOCAL_DIRS } from './gitignore.js'
 import { confirm, select, closePrompts, c } from './prompt.js'
@@ -118,7 +118,7 @@ async function previewCoOwned(
       const parsed = parseMcpConfigText(await readFile(abs, 'utf8'), p)
       // Captured before the predicate runs — it edits `parsed` in place.
       const untouched = JSON.stringify(parsed)
-      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
+      keepsSomething = willKeepSomethingAfterStrip(parsed, ideFor.get(p), ...priorTeam(projectRoot), priorIntegrations(projectRoot, p))
       tookAnything = JSON.stringify(parsed) !== untouched
     } catch {
       // Unreadable JSON is left alone entirely, so it certainly survives.
@@ -218,7 +218,7 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
 
   const manifest = await readManifest(projectRoot)
   if (!manifest) {
-    console.error(`\n  ${c.red('✗')} OpenCastle isn't set up here, so there is nothing to remove.\n`)
+    console.error(`\n  ${c.red('✗')} ${installAbove(projectRoot) ? notSetUpHere(projectRoot) : "OpenCastle isn't set up here, so there is nothing to remove."}\n`)
     process.exit(1)
   }
 
@@ -467,7 +467,7 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
       ide,
       createdConfigs.has(getMcpConfigRelPath(ide)),
       ...priorTeam(projectRoot),
-      priorIntegrations(projectRoot),
+      priorIntegrations(projectRoot, getMcpConfigRelPath(ide)),
     )
     if (outcome === 'deleted') removed++
     else if (outcome === 'stripped') stripped++

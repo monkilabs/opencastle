@@ -100,7 +100,7 @@ describe('an agent another tool wrote into a compiled folder', () => {
     // A Copilot agent of someone's own; the same file in a second folder is one agent.
     write('.github/agents/planner.agent.md', '---\nname: Release Planner\n---\n\nPlan releases.\n')
     write('.agents/agents/planner.agent.md', '---\nname: Release Planner\n---\n\nPlan releases.\n')
-    // Not an agent file, and not at the top of the folder.
+    // Not an agent file; and one in a subfolder, which Claude Code reads too.
     write('.claude/agents/notes.txt', 'notes\n')
     write('.claude/agents/sub/deep.md', agent('deep'))
     write(
@@ -121,6 +121,7 @@ describe('an agent another tool wrote into a compiled folder', () => {
     expect(found).toEqual([
       { name: 'developer-2', from: '.claude/agents/developer.md' },
       { name: 'code-reviewer', from: '.claude/agents/mine.md' },
+      { name: 'deep', from: '.claude/agents/sub/deep.md' },
       { name: 'planner', from: '.github/agents/planner.agent.md' },
     ])
 

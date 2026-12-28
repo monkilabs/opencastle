@@ -401,13 +401,26 @@ export function priorTeam(projectRoot: string): [string[], string[]] {
  * is someone's own, however exactly it matches what this tool would write —
  * chrome-devtools' upstream README gives, to the byte, a default an earlier
  * release wrote. Null when there is no lock to ask, an install from before it.
+ *
+ * With the config file named, less the servers `init` found in it: those were
+ * somebody's before the stack had the integration, and stay when it goes.
  */
-export function priorIntegrations(projectRoot: string): Set<string> | null {
+export function priorIntegrations(projectRoot: string, config?: string): Set<string> | null {
   const lock = readLock(projectRoot)
   if (!lock?.mcp) return null
+  const theirs = config ? ownServers(projectRoot)[config] ?? [] : []
   return new Set(
     Object.entries(lock.mcp)
-      .filter(([, s]) => s.from.startsWith('plugin:'))
+      .filter(([k, s]) => s.from.startsWith('plugin:') && !theirs.includes(k))
       .map(([k]) => k),
   )
+}
+
+/** The servers that stood in each MCP config before OpenCastle, from the manifest. */
+export function ownServers(projectRoot: string): Record<string, string[]> {
+  try {
+    return (JSON.parse(readFileSync(join(projectRoot, '.opencastle', 'manifest.json'), 'utf8')) as { ownServers?: Record<string, string[]> }).ownServers ?? {}
+  } catch {
+    return {}
+  }
 }

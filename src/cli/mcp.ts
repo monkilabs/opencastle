@@ -7,6 +7,7 @@ import { UnreadableConfigError } from './types.js';
 import type { McpInput, McpServerConfig, EnvVarRequirement, PluginConfig } from '../orchestrator/plugins/types.js';
 import type { ScaffoldResult, StackConfig, RepoInfo, IdeChoice, CopyResults } from './types.js';
 import type { TeamMcpPlan } from './layers.js';
+import { ownServers } from './lock.js';
 import { EDITOR_VARIABLES, type TeamMcpServer } from './team-config.js';
 import { parseMcpConfigText, serialiseMcpConfig, TomlEditError } from './mcp-file.js';
 
@@ -629,7 +630,9 @@ export async function scaffoldMcpConfig(
         // The default beside it would turn back on a server they turned off.
         const owner = pluginForServer(key);
         if (owner && earlierServerKeys(owner).some((old) => old in existingServers)) continue;
-        if (!(key in existingServers)) {
+        // Under any spelling: a second `Supabase` beside a `supabase` that is
+        // scoped to one project would open all of them.
+        if (!Object.keys(existingServers).some((k) => k.toLowerCase() === key.toLowerCase())) {
           existingServers[key] = value;
           added++;
         }
@@ -998,11 +1001,13 @@ export async function rebuildMcpConfig(
   }
 
   // Entries still exactly as an earlier release wrote them move to the current
-  // default; customised ones are left alone (see `upgradeGeneratedServers`).
+  // default; customised ones are left alone (see `upgradeGeneratedServers`),
+  // and so is one that stood here before OpenCastle, however it reads.
+  const theirs = ownServers(projectRoot)[destRelPath] ?? [];
   const upgraded = upgradeGeneratedServers(
     existingServers,
     ide,
-    new Set([...includedServers].filter((k) => !teamOwned.has(k))),
+    new Set([...includedServers].filter((k) => !teamOwned.has(k) && !theirs.includes(k))),
   );
 
   // For VS Code: remove only inputs belonging to removed servers

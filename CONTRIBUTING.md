@@ -24,6 +24,13 @@ Have an idea? [Open a feature request](https://github.com/monkilabs/opencastle/i
 - Your proposed solution
 - Any alternatives you've considered
 
+## Translations
+
+The README is in five more languages, in [`i18n/`](i18n/). When you change its
+commands or numbers, change them there too: a test compares them. The text of a
+translation may follow later. A correction from somebody who speaks the language
+is very welcome.
+
 ## Development Setup
 
 ### Prerequisites

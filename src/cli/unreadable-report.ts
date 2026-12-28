@@ -28,7 +28,8 @@ export function whyLeftAlone(name: string, why: string | undefined): string {
   if (why === 'uneditable') {
     return 'its MCP servers are written in a form this cannot change without rewriting yours — give each one its own [mcp_servers.<name>] table.'
   }
-  return `it is not valid ${name.endsWith('.toml') ? 'TOML' : 'JSON'}.`
+  if (name.endsWith('.toml')) return 'it is not valid TOML.'
+  return 'it is not valid JSON, or has comments in it, which OpenCastle would lose.'
 }
 
 export function noteUnreadable(into: string[], entry: string): void {

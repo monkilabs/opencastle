@@ -29,7 +29,7 @@ and every place it writes to, and asks once:
     + CLAUDE.md                            a marked block below your own text, which stays as it is
     + .claude/agents/                      12 agents
     + .claude/skills/                      22 skills
-    + .claude/commands/oc/                 14 commands, such as /oc:implement-feature
+    + .claude/commands/oc/                 13 commands, such as /oc:implement-feature
     + .claude/rules/opencastle-lessons.md  the team's lessons, once there are any
     + .mcp.json                            the MCP servers next-devtools, chrome-devtools, Supabase
     + .claude/settings.json                a hook: when a session ends, it runs "npx -y opencastle promote memory --json"
@@ -59,11 +59,16 @@ Use pnpm, never npm. Deploy via `make ship`.
 <!-- <<< OpenCastle managed <<< -->
 ```
 
+Your own MCP servers, hooks and other settings stay as well.
+
 A rule of yours, such as `.cursor/rules/team.mdc`, stays where it is too, and
 only Cursor reads it. Move it to `.opencastle/instructions/`, and every
 assistant gets it. A skill or an agent of yours is moved for you, from
 `.claude/skills/` or `.claude/agents/` into `.opencastle/`, and compiled for
-every assistant.
+every assistant. If something of yours has a name that OpenCastle uses too,
+yours is kept: your skill takes the place of ours, your agent is called
+`reviewer-2`, and your rule `team-general.mdc`. `init` lists every such move
+before it asks.
 
 ## 2. Fill in what the code cannot say
 
@@ -152,7 +157,8 @@ npm i -D opencastle@latest   # or run npx opencastle@latest, without a devDepend
 npx opencastle sync
 ```
 
-`sync` recompiles and names every file it changes or removes. Read the diff,
+`sync` recompiles. It lists the files it is about to change or remove, and asks.
+Read the diff,
 and commit it. A project compiled by a newer version than the one you run is
 refused rather than downgraded.
 
