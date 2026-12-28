@@ -35,6 +35,20 @@ Dein KI-Assistent merkt sich den Build, der eine bestimmte Option braucht, und d
 
 Es funktioniert mit **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode und Antigravity**, auch nebeneinander in einem Team. Es gibt keinen Server und kein Konto.
 
+## Sieh dir zuerst deine eigene Zahl an
+
+Führ das in einem Repository aus, in dem du schon einen Assistenten benutzt. Einrichten musst du nichts:
+
+```bash
+npx opencastle scan   # writes nothing, sends nothing, prints counts only
+```
+
+Die Antwort sieht etwa so aus: `Claude Code holds 87 memories about this repo; 0 reached a teammate.` Es liest, was Claude Code, VS Code und Codex auf deinem Rechner speichern, und zeigt nie, was in einer Erinnerung steht. Es schreibt nichts, sendet nichts und gibt nur Zahlen aus. Cursor und Copilot Memory speichern ihre auf einem Server und werden deshalb nicht mitgezählt.
+
+[![opencastle scan in einem Demoprojekt: Claude Code hat sich 5 Dinge über dieses Repository gemerkt, keines davon ist im Team angekommen](../website/public/opencastle-demo.jpg)](https://www.opencastle.dev/opencastle-demo.mp4)
+
+▶ **[Demo ansehen](https://www.opencastle.dev/opencastle-demo.mp4)** (1:44, auf Englisch): von dieser Zahl bis dahin, dass Cursor auch bei den anderen im Team weiß, was Claude Code gelernt hat.
+
 ## Schnellstart
 
 Du brauchst Node.js 22.5 oder neuer und ein Git-Repository.
@@ -75,6 +89,7 @@ Die [Anleitung](../docs/quickstart.md) dauert zehn Minuten und endet mit der ers
 
 | Befehl | Was er tut |
 | --- | --- |
+| `npx opencastle scan` | Zählt, was sich deine Assistenten über dieses Repository gemerkt haben und wie viel davon bei anderen im Team angekommen ist |
 | `npx opencastle` | Sagt, wo du stehst und was du als Nächstes ausführen kannst |
 | `npx opencastle sync` | Schreibt die Dateien aller Assistenten neu, nachdem du `.opencastle/` geändert hast |
 | `npx opencastle sync --check` | Schlägt fehl, wenn eine Datei nicht mehr zu ihrer Quelle passt. `npx opencastle ci` richtet das auf GitHub ein |

@@ -35,6 +35,20 @@
 
 支持 **Claude Code、GitHub Copilot、Cursor、Windsurf、Codex、OpenCode 和 Antigravity**，同一个团队里也可以混用。没有服务器，也不需要账号。
 
+## 先看看你自己的数字
+
+在你已经使用 AI 助手的仓库里运行下面的命令，不需要任何配置：
+
+```bash
+npx opencastle scan   # writes nothing, sends nothing, prints counts only
+```
+
+它的回答类似这样：`Claude Code holds 87 memories about this repo; 0 reached a teammate.` 它读取 Claude Code、VS Code 和 Codex 保存在你机器上的记忆，但从不显示记忆的内容。它不写入、不发送任何内容，只输出数量。Cursor 和 Copilot Memory 的记忆保存在服务器上，因此不计入。
+
+[![在演示项目中运行 opencastle scan：Claude Code 保存了 5 条关于这个仓库的记忆，没有一条传到队友那里](../website/public/opencastle-demo.jpg)](https://www.opencastle.dev/opencastle-demo.mp4)
+
+▶ **[观看演示](https://www.opencastle.dev/opencastle-demo.mp4)**（1:44，英文配音）：从这个数字开始，直到队友的 Cursor 也知道 Claude Code 学到的东西。
+
 ## 快速开始
 
 你需要 Node.js 22.5 或更高版本，以及一个 Git 仓库。
@@ -75,6 +89,7 @@ npx opencastle init             # shows the same, asks once, and writes them
 
 | 命令 | 作用 |
 | --- | --- |
+| `npx opencastle scan` | 统计你的助手记住了多少关于这个仓库的内容，以及其中有多少已经传到队友那里 |
 | `npx opencastle` | 告诉你当前的状态，以及接下来该运行什么 |
 | `npx opencastle sync` | 在你修改 `.opencastle/` 之后，重新写出所有助手的文件 |
 | `npx opencastle sync --check` | 当某个文件与来源不一致时失败。`npx opencastle ci` 可在 GitHub 上配置它 |

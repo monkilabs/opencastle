@@ -29,7 +29,7 @@ const pages = [
     description: 'Complete reference for every opencastle command — init, sync, add, doctor, remove, uninstall, the team commands explain, review, ci, baseline, plugin, promote and fleet, and the experimental convoy namespace.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
     sidebarIcon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
-    badge: '14 commands',
+    badge: '15 commands',
   },
   {
     href: '/docs/teams',
@@ -323,13 +323,14 @@ const pages = [
 
         <!-- Demo Video -->
         <section class="demo-video-section" id="demo-video">
-          <h3 class="demo-video-section__heading">Demo: from init to a drift check</h3>
+          <h3 class="demo-video-section__heading">Demo: from one person's memory to the team's</h3>
           <div class="demo-video-section__wrapper">
             <video
               class="demo-video-section__player"
               controls
               playsinline
               preload="metadata"
+              poster="/opencastle-demo.jpg"
               webkit-playsinline
               aria-describedby="demo-video-caption"
             >
@@ -338,12 +339,13 @@ const pages = [
             </video>
           </div>
           <p class="demo-video-section__caption" id="demo-video-caption">
-            A Next.js and Supabase project that already has a <code class="quickstart__code">CLAUDE.md</code> and a
-            <code class="quickstart__code">.cursorrules</code>. <code class="quickstart__code">npx opencastle</code> reports
-            that it is not set up. <code class="quickstart__code">npx opencastle init</code> finds Claude Code and Cursor,
-            Next.js, Supabase and Vitest, and asks once. <code class="quickstart__code">npx opencastle add linear slack</code>
-            adds two integrations, and <code class="quickstart__code">npx opencastle explain</code> shows what every
-            assistant is given and what is left to set up. Last, a hand edit to a generated skill:
+            A Next.js and Supabase project that somebody has built with Claude Code for a while.
+            <code class="quickstart__code">npx opencastle scan</code> counts five memories about it, none of which reached
+            a teammate. <code class="quickstart__code">npx opencastle init</code> finds Claude Code and Cursor, and asks
+            once. <code class="quickstart__code">npx opencastle promote memory</code>, which a hook runs when a session
+            ends, writes the four about the project as lessons and leaves out the one about the person. Once the pull
+            request is merged, <code class="quickstart__code">scan</code> says that four reached a teammate, and
+            Cursor's rule lists the same four lessons. Last, a hand edit to a generated skill:
             <code class="quickstart__code">npx opencastle sync --check</code> catches it, and
             <code class="quickstart__code">npx opencastle sync</code> restores the file.
           </p>

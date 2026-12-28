@@ -21,4 +21,4 @@ Enter
 # The plan, then "Set this up? [Y/n]"
 Sleep 5500ms
 Enter
-Sleep 8943ms
+Sleep 6039ms

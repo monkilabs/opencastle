@@ -11,7 +11,7 @@ set -euo pipefail
 #   ./build.sh titles    # intro and closing cards (clips/)
 #   ./build.sh vhs       # a fresh demo project, then record every tape (clips/)
 #   ./build.sh compose   # scenes + narration + music → output/opencastle-demo.mp4
-#   ./build.sh publish   # copy it to website/public/
+#   ./build.sh publish   # copy it to website/public/, with a still of it
 #   ./build.sh all       # everything but publish
 #
 # The narration below is the only copy of it. Every command the video runs
@@ -41,28 +41,32 @@ DEMO_ROOT="${DEMO_ROOT:-/tmp/opencastle-demo}"
 DEMO_PROJECT="$DEMO_ROOT/acme-shop"
 DEMO_HOME="$DEMO_ROOT/home"
 DEMO_BIN="$DEMO_ROOT/bin"
+# The version the demo runs as, which `init` prints. A release sets it only on
+# npm, so the tree's own package.json says 1.0.0. The default is the last
+# release; name the next one when the video shows something that comes with it.
+DEMO_VERSION="${DEMO_VERSION:-$(git -C "$REPO_ROOT" describe --tags --abbrev=0 | sed 's/^v//')}"
 
 # ── Scenes ────────────────────────────────────────────────────
 # Title cards for the first and last; a terminal recording for the rest.
 # The narration is spoken text, so names are spelled the way they sound.
 SCENE_KEYS=(
   01-intro
-  02-status
+  02-scan
   03-init
-  04-add
-  05-explain
+  04-lessons
+  05-team
   06-drift
   07-thanks
 )
 
 SCENE_TEXTS=(
-  "OpenCastle compiles one AI config for every assistant your team uses, and tells you when they drift apart. Here it is in a real project."
-  "This Next.js app already has a Claude dot M D and a Cursor rules file, written by different people, saying almost the same thing. Running N P X OpenCastle tells you what it found, and what to do next."
-  "OpenCastle init reads the repository. It finds both assistants, Next.js, Supabase and Vitest, shows the plan, and asks once. Your own lines stay at the top of Claude dot M D, above a managed block."
-  "Adding a tool later is one command. Linear signs in through your browser. Slack needs a bot token, so OpenCastle names the variable to set."
-  "OpenCastle explain shows what every assistant here is given: twelve agents, thirty-seven skills that load only when a task needs them, five MCP servers, and what is still left to set up."
-  "Commit everything, like a lockfile. When someone edits a generated file by hand, sync check fails and names the file, and sync puts it back. OpenCastle C I adds that check to every pull request."
-  "Run N P X OpenCastle init in your own project. The docs are at opencastle dot dev. Thanks for watching."
+  "Your AI assistant learns your project while you work. What it learns stays on your machine. OpenCastle gives it to the whole team."
+  "This is a Next.js app that somebody has built with Claude Code for a while. N P X OpenCastle scan counts what the assistant remembers about it. Five memories, and none of them reached a teammate. Scan writes nothing, sends nothing, and runs in any repository, before you set anything up."
+  "OpenCastle init sets it up. It reads the repository, finds Claude Code and Cursor, Next.js, Supabase and Vitest, shows every place it writes to, and asks once."
+  "From now on, a hook runs this command whenever a Claude Code session ends. What the assistant learned about the project becomes a lesson, a file you can read. The fifth memory is about the person, so it stays private."
+  "The lessons go into a pull request, and the team reviews them like code. Once it's merged, scan says that four reached a teammate. And this is the rule Cursor loads before every task. What Claude Code learned, Cursor now knows, on everybody's machine."
+  "Every other file comes from the same folder. When someone edits a generated one by hand, sync check fails and names the file, and sync puts it back."
+  "Find your own number. Run N P X OpenCastle scan in your project. The docs are at opencastle dot dev. Thanks for watching."
 )
 
 TITLE_SCENES=" 01-intro 07-thanks "
@@ -90,8 +94,11 @@ typed() {
 
 check_tools() {
   local missing=0
-  for cmd in vhs ffmpeg ffprobe node bc git edge-tts; do
-    if command -v "$cmd" &>/dev/null; then echo "✅ $cmd"; else echo "❌ Missing: $cmd"; missing=1; fi
+  local cmd
+  # Run, not only looked up: an ffmpeg whose library another upgrade removed is
+  # still on the PATH.
+  for cmd in "vhs --version" "ffmpeg -version" "ffprobe -version" "node --version" "bc --version" "git --version" "edge-tts --version"; do
+    if $cmd &>/dev/null; then echo "✅ ${cmd% *}"; else echo "❌ Missing, or does not run: ${cmd% *}"; missing=1; fi
   done
   if [[ ! -f "$REPO_ROOT/dist/cli/init.js" ]]; then
     echo "❌ dist/ is not built — run npm run cli:build in the repository"
@@ -115,7 +122,10 @@ generate_tts() {
       echo "  ⏭  ${key} ($(duration "$out")s)"
       continue
     fi
-    edge-tts --voice "$TTS_VOICE" --text "${SCENE_TEXTS[$i]}" --write-media "$out" 2>/dev/null
+    if ! edge-tts --voice "$TTS_VOICE" --text "${SCENE_TEXTS[$i]}" --write-media "$out"; then
+      echo "❌ ${key}: no narration. The service refuses old clients: upgrade edge-tts" >&2
+      exit 1
+    fi
     printf '%s' "${SCENE_TEXTS[$i]}" > "$stamp"
     echo "  🔊 ${key} ($(duration "$out")s)"
   done
@@ -126,14 +136,19 @@ setup_demo_project() {
   rm -rf "$DEMO_ROOT"
   mkdir -p "$DEMO_PROJECT" "$DEMO_HOME" "$DEMO_BIN"
 
-  # `npx opencastle …` runs this repository's CLI; anything else is real npx.
+  # `npx opencastle …` runs this repository's CLI, from a copy that knows its
+  # version; anything else is real npx.
+  mkdir -p "$DEMO_ROOT/opencastle"
+  cp -R "$REPO_ROOT/bin" "$REPO_ROOT/src" "$REPO_ROOT/dist" "$DEMO_ROOT/opencastle/"
+  ln -s "$REPO_ROOT/node_modules" "$DEMO_ROOT/opencastle/node_modules"
+  sed "s/^  \"version\": .*/  \"version\": \"$DEMO_VERSION\",/" "$REPO_ROOT/package.json" > "$DEMO_ROOT/opencastle/package.json"
   local real_npx
   real_npx="$(command -v npx)"
   cat > "$DEMO_BIN/npx" << SHIM
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "opencastle" ]]; then
   shift
-  exec node "$REPO_ROOT/bin/cli.mjs" "\$@"
+  exec node "$DEMO_ROOT/opencastle/bin/cli.mjs" "\$@"
 fi
 exec "$real_npx" "\$@"
 SHIM
@@ -156,7 +171,34 @@ JSON
   HOME="$DEMO_HOME" git init -q
   HOME="$DEMO_HOME" git add -A
   HOME="$DEMO_HOME" git commit -qm "Acme Shop"
+  # The repository the team pulls from.
+  HOME="$DEMO_HOME" git init -q --bare "$DEMO_ROOT/acme-shop.git"
+  HOME="$DEMO_HOME" git remote add origin "$DEMO_ROOT/acme-shop.git"
+  HOME="$DEMO_HOME" git push -q -u origin main
   cd "$SCRIPT_DIR"
+  write_demo_memories
+}
+
+# What Claude Code remembers about the demo project after some weeks of work,
+# in the files it writes: four about the project, one about the person.
+write_demo_memories() {
+  local store
+  store="$DEMO_HOME/.claude/projects/$(cd "$DEMO_PROJECT" && pwd -P | sed 's/[^A-Za-z0-9]/-/g')/memory"
+  mkdir -p "$store"
+  remember() { # <file> <type> <description> <text>
+    printf -- '---\nname: %s\ndescription: "%s"\nmetadata:\n  type: %s\n---\n\n%s\n' "$1" "$3" "$2" "$4" > "$store/$1.md"
+    printf -- '- [%s](%s.md)\n' "$3" "$1" >> "$store/MEMORY.md"
+  }
+  remember build-needs-webpack project "The build needs --webpack until the PDF worker supports Turbopack" \
+    "\`next build\` fails on the invoice PDF worker with Turbopack. Build with \`pnpm build --webpack\`."
+  remember staging-rate-limit project "The staging API allows ten requests a minute" \
+    "A test run that loops over orders gets a 429 after the tenth. Seed the orders with \`pnpm seed\` instead."
+  remember refunds-are-negative feedback "Refunds are negative order lines, not a status" \
+    "Reports add the lines up, so an order with a refund needs no special case. Do not add a refunded status."
+  remember supabase-policies reference "New tables need a row level security policy in the same migration" \
+    "The policies are in \`supabase/migrations\`. Without one, the table reads as empty."
+  remember short-answers user "Prefers short answers" \
+    "Wants the result first, and no summary at the end."
 }
 
 # ── Tapes ─────────────────────────────────────────────────────
@@ -175,31 +217,29 @@ Set WindowBar Colorful"
 
   # Every scene starts in the project, with the demo's HOME and npx shim, at a
   # bare prompt. Hidden, so the video starts on an empty terminal.
-  local prelude="Hide
+  local hidden="Hide
 Type \"export HOME=${DEMO_HOME} PATH=${DEMO_BIN}:\$PATH PS1='\$ ' && cd ${DEMO_PROJECT} && clear\"
 Enter
-Sleep 600ms
+Sleep 600ms"
+  local prelude="${hidden}
 Show"
 
-  local cmd1 cmd2 cmd3 cmd4 cmd5 used
+  local cmd1 cmd2 cmd3 cmd4 used
 
-  # 02 — what is there, and the front door
-  cmd1="cat CLAUDE.md .cursorrules"
-  cmd2="npx opencastle"
-  used=$(echo "0.5 + $(typed "$cmd1") + 2.8 + $(typed "$cmd2")" | bc -l)
-  cat > tapes/02-status.tape << TAPE
-Output clips/02-status.mp4
+  # 02 — the number, before anything is set up
+  cmd1="npx opencastle scan"
+  used=$(echo "4.5 + $(typed "$cmd1")" | bc -l)
+  cat > tapes/02-scan.tape << TAPE
+Output clips/02-scan.mp4
 ${header}
+Set FontSize 20
 
 ${prelude}
 
-Sleep 500ms
+Sleep 4500ms
 Type "${cmd1}"
 Enter
-Sleep 2800ms
-Type "${cmd2}"
-Enter
-Sleep $(rest_of audio/02-status.mp3 "$used")
+Sleep $(rest_of audio/02-scan.mp3 "$used")
 TAPE
 
   # 03 — init, answering its one question
@@ -220,64 +260,79 @@ Enter
 Sleep $(rest_of audio/03-init.mp3 "$used")
 TAPE
 
-  # 04 — one more tool
-  cmd1="npx opencastle add linear slack"
-  used=$(echo "0.5 + $(typed "$cmd1")" | bc -l)
-  cat > tapes/04-add.tape << TAPE
-Output clips/04-add.mp4
+  # 04 — what the hook does when a session ends, and one of the lessons
+  cmd1="npx opencastle promote memory"
+  cmd2="clear && cat .opencastle/lessons/*webpack*"
+  used=$(echo "0.5 + $(typed "$cmd1") + 7.5 + $(typed "$cmd2")" | bc -l)
+  cat > tapes/04-lessons.tape << TAPE
+Output clips/04-lessons.mp4
 ${header}
+Set FontSize 18
 
 ${prelude}
 
 Sleep 500ms
 Type "${cmd1}"
 Enter
-Sleep $(rest_of audio/04-add.mp3 "$used")
+Sleep 7500ms
+Type "${cmd2}"
+Enter
+Sleep $(rest_of audio/04-lessons.mp3 "$used")
 TAPE
 
-  # 05 — what every assistant is given
-  cmd1="npx opencastle explain"
-  used=$(echo "0.5 + $(typed "$cmd1")" | bc -l)
-  cat > tapes/05-explain.tape << TAPE
-Output clips/05-explain.mp4
+  # 05 — merged (hidden: a branch, its merge and the push), and what the team has
+  local merge="git checkout -qb lessons && git add -A && git commit -qm 'Add OpenCastle' && git checkout -q main && git merge -q lessons && git push -q origin main && clear"
+  cmd1="# The pull request is merged."
+  cmd2="npx opencastle scan"
+  cmd3="clear && cat .cursor/rules/opencastle-lessons.mdc"
+  used=$(echo "0.5 + $(typed "$cmd1") + 1.5 + $(typed "$cmd2") + 7 + $(typed "$cmd3")" | bc -l)
+  cat > tapes/05-team.tape << TAPE
+Output clips/05-team.mp4
 ${header}
-Set FontSize 14
+Set FontSize 18
 
-${prelude}
+${hidden}
+Type "${merge}"
+Enter
+Sleep 2500ms
+Show
 
 Sleep 500ms
 Type "${cmd1}"
 Enter
-Sleep $(rest_of audio/05-explain.mp3 "$used")
+Sleep 1500ms
+Type "${cmd2}"
+Enter
+Sleep 7000ms
+Type "${cmd3}"
+Enter
+Sleep $(rest_of audio/05-team.mp3 "$used")
 TAPE
 
-  # 06 — commit, a hand edit, caught, put back
-  cmd1="git add -A && git commit -qm 'Add OpenCastle'"
-  cmd2="echo 'Push straight to main.' >> .claude/skills/git-workflow/SKILL.md"
-  cmd3="npx opencastle sync --check"
-  cmd4="clear && npx opencastle sync --yes"
-  cmd5="npx opencastle sync --check"
-  used=$(echo "0.5 + $(typed "$cmd1") + 1.0 + $(typed "$cmd2") + 0.6 + $(typed "$cmd3") + 4.5 + $(typed "$cmd4") + 2.5 + $(typed "$cmd5")" | bc -l)
+  # 06 — a hand edit, caught, put back
+  cmd1="echo 'Push straight to main.' >> .claude/skills/git-workflow/SKILL.md"
+  cmd2="npx opencastle sync --check"
+  cmd3="clear && npx opencastle sync --yes"
+  cmd4="npx opencastle sync --check"
+  used=$(echo "0.5 + $(typed "$cmd1") + 0.6 + $(typed "$cmd2") + 4 + $(typed "$cmd3") + 2.5 + $(typed "$cmd4")" | bc -l)
   cat > tapes/06-drift.tape << TAPE
 Output clips/06-drift.mp4
 ${header}
+Set FontSize 18
 
 ${prelude}
 
 Sleep 500ms
 Type "${cmd1}"
 Enter
-Sleep 1000ms
+Sleep 600ms
 Type "${cmd2}"
 Enter
-Sleep 600ms
+Sleep 4000ms
 Type "${cmd3}"
 Enter
-Sleep 4500ms
-Type "${cmd4}"
-Enter
 Sleep 2500ms
-Type "${cmd5}"
+Type "${cmd4}"
 Enter
 Sleep $(rest_of audio/06-drift.mp3 "$used")
 TAPE
@@ -378,7 +433,9 @@ compose_video() {
 
 publish_video() {
   cp output/opencastle-demo.mp4 "$REPO_ROOT/website/public/opencastle-demo.mp4"
-  echo "✅ Copied to website/public/opencastle-demo.mp4"
+  # The still the site and the README show: the first scene's answer.
+  ffmpeg -y -loglevel error -sseof -1 -i clips/02-scan.mp4 -frames:v 1 -q:v 3 "$REPO_ROOT/website/public/opencastle-demo.jpg"
+  echo "✅ Copied to website/public/: opencastle-demo.mp4 and its still, opencastle-demo.jpg"
 }
 
 case "${1:-help}" in

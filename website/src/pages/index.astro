@@ -408,6 +408,10 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
           <button class="hero__install-copy" id="install-copy" type="button" aria-describedby="install-command">Copy</button>
           <span class="sr-only" id="install-status" role="status"></span>
         </div>
+        <p class="hero__scan">
+          Not sure yet? <code>npx opencastle scan</code> counts what your assistants remember
+          about your project that no teammate has. It writes nothing.
+        </p>
         <p class="hero__description">
           Every assistant now remembers what it learns, and keeps it to one
           person. OpenCastle makes it the team's: what agents remember about the
@@ -650,6 +654,7 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
 <span class="code-folder">$ npx opencastle init --customize</span>
 
 <span class="code-comment"># Key commands</span>
+<span class="code-folder">$ npx opencastle scan     </span><span class="code-comment"># Before any setup: what your assistants remember, and what reached a teammate</span>
 <span class="code-folder">$ npx opencastle sync     </span><span class="code-comment"># Recompile every assistant, keep your customizations</span>
 <span class="code-folder">$ npx opencastle sync --check  </span><span class="code-comment"># In CI: fail on drift, annotate the PR</span>
 <span class="code-folder">$ npx opencastle add stripe  </span><span class="code-comment"># Adopt a tool and recompile</span>
@@ -1052,6 +1057,7 @@ const githubIconSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="cur
           controls
           playsinline
           preload="none"
+          poster="/opencastle-demo.jpg"
           webkit-playsinline
         >
           <source src="/opencastle-demo.mp4" type="video/mp4" />
