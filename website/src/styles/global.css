@@ -438,6 +438,22 @@ img {
   outline-offset: 2px;
 }
 
+/* Belongs to the install command above it, so it sits closer to that than to the description. */
+.hero__scan {
+  max-width: 560px;
+  margin: -12px auto 32px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.hero__scan code {
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

@@ -3,6 +3,10 @@
 Ten minutes, from install to a first change made with it. You need Node.js 22.5
 or newer and a git repository.
 
+Want to know first whether it is worth ten minutes? `npx opencastle scan` works
+in any repository, writes nothing, and counts what your assistants already
+remember about it that no teammate has.
+
 ## 1. Install it
 
 ```bash
