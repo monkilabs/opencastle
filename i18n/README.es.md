@@ -31,11 +31,11 @@
 
 *Traducción del [README en inglés](../README.md), que es el que vale si no coinciden. Los documentos que enlaza están en inglés.*
 
-Tu asistente de IA recuerda la compilación que necesita una opción especial y la API de pruebas que limita las peticiones, pero solo en tu máquina. OpenCastle convierte lo que aprendió en archivos de tu repositorio. Los revisas en un pull request, como el código, y el asistente de cada persona del equipo los lee antes de su siguiente tarea.
+Tu asistente de IA recuerda la compilación que necesita un flag y la API de staging que limita las peticiones, pero solo en tu máquina. OpenCastle convierte lo que aprendió en archivos de tu repositorio. Los revisas en un pull request, como el código, y el asistente de cada persona del equipo los lee antes de su siguiente tarea.
 
 Funciona con **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode y Antigravity**, también mezclados en un mismo equipo. No hay servidor ni cuenta.
 
-## Empieza rápido
+## Inicio rápido
 
 Necesitas Node.js 22.5 o posterior y un repositorio Git.
 
@@ -58,7 +58,7 @@ Después escribe `/oc:bootstrap-customizations` una vez en Claude Code o en Copi
 
 **¿Has cambiado de idea?** `npx opencastle uninstall` lo quita todo. Tus propios textos, reglas, skills y agentes se quedan, y lo que escribiste en `.opencastle/` se guarda en `.opencastle.removed/`.
 
-**¿Prefieres que lo haga tu asistente?** Pégale esto. Primero te enseña la vista previa y espera tu sí:
+**¿Prefieres que lo haga tu asistente?** Pégale esto. Primero te enseña la vista previa y espera tu confirmación:
 
 > Set up OpenCastle in this repository by following https://www.opencastle.dev/llms.txt
 
@@ -68,7 +68,7 @@ El [recorrido guiado](../docs/quickstart.md) dura diez minutos y termina con el 
 
 1. **Tu agente aprende algo** y lo guarda como siempre.
 2. **Se convierte en un archivo.** Al terminar la sesión, el hook de Claude Code o de VS Code escribe una lección en `.opencastle/lessons/`. Un recuerdo que tu asistente marcó como algo sobre ti se queda en tu máquina. Lee el resto antes de hacer commit, como leerías cualquier cambio.
-3. **Tu equipo la revisa,** en el pull request con el trabajo.
+3. **Tu equipo la revisa,** en el pull request, junto con el trabajo.
 4. **Los agentes de todo el equipo la conocen.** Claude Code, Copilot, Cursor y Windsurf cargan las lecciones del equipo antes de cada tarea.
 
 ## Comandos
@@ -86,16 +86,16 @@ El [recorrido guiado](../docs/quickstart.md) dura diez minutos y termina con el 
 
 ## Qué reciben tus asistentes
 
-- **Datos de tu proyecto, sacados del código:** su stack con versiones, comandos, rutas y modelos.
+- **Datos de tu proyecto, sacados del código:** su stack con las versiones, sus comandos, rutas y modelos.
 - **13 agentes** con un papel cada uno, como desarrollo, revisión o seguridad, y **18 skills**, como pruebas o accesibilidad. Recibes los que encajan con tu proyecto, y puedes dejar fuera cualquiera.
 - **33 integraciones,** como Supabase, Stripe o Linear. `init` elige las que usa tu proyecto.
 - **Un solo origen para todos los asistentes.** Cada uno recibe su propio formato, así que un equipo puede mezclarlos o cambiar de uno a otro.
 
-Un asistente lee unos 3000 tokens de todo esto antes de cada tarea: las instrucciones y un índice del resto. `npx opencastle explain` muestra qué es en tu proyecto.
+Un asistente lee unos 3000 tokens de todo esto antes de cada tarea: las instrucciones y un índice del resto. `npx opencastle explain` muestra en qué consiste en tu proyecto.
 
 ## Para más de un repositorio
 
-Una organización puede tener su estándar en un paquete de npm que todos los repositorios amplían: instrucciones, skills, agentes y una política sobre qué servidores MCP pueden ejecutarse. Un repositorio puede ser más estricto que ese estándar, nunca más laxo. Consulta [OpenCastle para equipos](https://www.opencastle.dev/docs/teams/).
+Una organización puede tener su estándar en un paquete de npm que todos los repositorios extienden: instrucciones, skills, agentes y una política sobre qué servidores MCP pueden ejecutarse. Un repositorio puede ser más estricto que ese estándar, nunca más laxo. Consulta [OpenCastle para equipos](https://www.opencastle.dev/docs/teams/).
 
 ## Más
 

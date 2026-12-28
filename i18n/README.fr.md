@@ -44,7 +44,7 @@ npx opencastle init --dry-run   # shows every place it writes to, and writes not
 npx opencastle init             # shows the same, asks once, and writes them
 ```
 
-La première ligne montre tous les endroits où il écrirait, et n'écrit rien. La deuxième montre la même chose, demande une fois, puis écrit. Chaque assistant reçoit ses propres fichiers : une soixantaine pour Claude Code, environ 170 pour trois assistants. Committez-les, comme un lockfile :
+La première ligne montre tous les endroits où il écrirait, et n'écrit rien. La deuxième montre la même chose, demande confirmation une fois, puis écrit. Chaque assistant reçoit ses propres fichiers : une soixantaine pour Claude Code, environ 170 pour trois assistants. Committez-les, comme un lockfile :
 
 | Pour Claude Code | Ce que c'est |
 | --- | --- |
@@ -58,7 +58,7 @@ Tapez ensuite `/oc:bootstrap-customizations` une fois dans Claude Code ou Copilo
 
 **Vous avez changé d'avis ?** `npx opencastle uninstall` retire tout. Vos propres textes, règles, skills et agents restent, et ce que vous avez écrit dans `.opencastle/` est conservé dans `.opencastle.removed/`.
 
-**Vous préférez que votre assistant s'en charge ?** Collez-lui ceci. Il vous montre d'abord l'aperçu et attend votre oui :
+**Vous préférez que votre assistant s'en charge ?** Collez-lui ceci. Il vous montre d'abord l'aperçu et attend votre accord :
 
 > Set up OpenCastle in this repository by following https://www.opencastle.dev/llms.txt
 
@@ -68,7 +68,7 @@ La [visite guidée](../docs/quickstart.md) prend dix minutes et se termine par l
 
 1. **Votre agent apprend quelque chose** et l'enregistre comme d'habitude.
 2. **Cela devient un fichier.** À la fin de la session, le hook de Claude Code ou de VS Code écrit une leçon dans `.opencastle/lessons/`. Un souvenir que votre assistant a marqué comme vous concernant reste sur votre machine. Lisez le reste avant de committer, comme vous liriez n'importe quel changement.
-3. **Votre équipe la relit,** dans la pull request, avec le travail.
+3. **Votre équipe la relit,** dans la pull request, en même temps que le travail.
 4. **Les agents de toute l'équipe la connaissent.** Claude Code, Copilot, Cursor et Windsurf chargent les leçons de l'équipe avant chaque tâche.
 
 ## Commandes
@@ -86,12 +86,12 @@ La [visite guidée](../docs/quickstart.md) prend dix minutes et se termine par l
 
 ## Ce que reçoivent vos assistants
 
-- **Des faits sur votre projet, tirés du code :** sa stack avec les versions, les commandes, les routes et les modèles.
+- **Des faits sur votre projet, tirés du code :** sa stack avec les versions, ses commandes, ses routes et ses modèles.
 - **13 agents** qui ont chacun un rôle, comme le développement, la revue ou la sécurité, et **18 skills**, comme les tests ou l'accessibilité. Vous recevez ceux qui conviennent à votre projet, et pouvez en écarter n'importe lequel.
 - **33 intégrations,** comme Supabase, Stripe ou Linear. `init` choisit celles que votre projet utilise.
 - **Une seule source pour tous les assistants.** Chacun reçoit son propre format : une équipe peut donc les mélanger ou en changer.
 
-Un assistant lit environ 3 000 tokens de tout cela avant chaque tâche : les instructions et un index du reste. `npx opencastle explain` montre ce que c'est dans votre projet.
+Un assistant lit environ 3 000 tokens de tout cela avant chaque tâche : les instructions et un index du reste. `npx opencastle explain` montre en quoi cela consiste dans votre projet.
 
 ## Pour plusieurs dépôts
 

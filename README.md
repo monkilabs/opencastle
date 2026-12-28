@@ -84,7 +84,7 @@ The [walkthrough](docs/quickstart.md) takes ten minutes, and ends with the first
 
 ## What your assistants get
 
-- **Facts about your project, from the code:** its stack with versions, commands, routes and models.
+- **Facts about your project, from the code:** its stack with the versions, its commands, routes and models.
 - **13 agents** with a role each, such as developer, reviewer or security expert, and **18 skills**, such as testing or accessibility. You get those that fit your project, and can leave any out.
 - **33 integrations,** such as Supabase, Stripe or Linear. `init` picks those your project uses.
 - **One source for every assistant.** Each gets its own format, so a team can mix them, or switch.

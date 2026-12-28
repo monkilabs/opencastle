@@ -31,7 +31,7 @@
 
 *本文译自[英文版 README](../README.md)，如有出入，以英文版为准。文中链接的文档均为英文。*
 
-你的 AI 助手记得哪个构建需要加参数、哪个预发布 API 会限流，但这些只存在你自己的机器上。OpenCastle 把它学到的东西变成仓库里的文件。你们像审查代码一样在拉取请求中审查它们，团队里每个人的助手都会在开始下一个任务前读到。
+你的 AI 助手记得哪个构建需要加参数、哪个预发布 API 会限流，但这些只存在于你自己的机器上。OpenCastle 把它学到的东西变成仓库里的文件。你像审查代码一样在拉取请求中审查它们，团队里每个人的助手都会在开始下一个任务前读到。
 
 支持 **Claude Code、GitHub Copilot、Cursor、Windsurf、Codex、OpenCode 和 Antigravity**，同一个团队里也可以混用。没有服务器，也不需要账号。
 
@@ -48,10 +48,10 @@ npx opencastle init             # shows the same, asks once, and writes them
 
 | 以 Claude Code 为例 | 内容 |
 | --- | --- |
-| `.opencastle/` | 一切的来源，供你编辑：项目信息、经验教训和设置 |
+| `.opencastle/` | 所有内容的来源，供你编辑：项目信息、经验和设置 |
 | `CLAUDE.md` | 在你自己的文字下方加入一个带标记的区块，你的文字保持不变 |
 | `.claude/` | 智能体、技能和命令。只有任务需要时，助手才会加载其中一个 |
-| `.claude/settings.json` | 一个钩子。会话结束时，它运行 `opencastle promote memory`，由后者写出经验教训 |
+| `.claude/settings.json` | 一个钩子。会话结束时，它运行 `opencastle promote memory`，由后者写出经验 |
 | `.mcp.json` | 你所用工具的 MCP 服务器 |
 
 然后在 Claude Code 或 Copilot Chat 中输入一次 `/oc:bootstrap-customizations`。智能体会补上代码本身说明不了的内容。如果是全新的空项目，可以以后再做。

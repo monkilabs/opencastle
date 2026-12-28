@@ -31,11 +31,11 @@
 
 *Tradução do [README em inglês](../README.md), que é o que vale se houver diferença. Os documentos indicados nos links estão em inglês.*
 
-Seu assistente de IA lembra do build que precisa de uma flag e da API de staging que limita as requisições, mas só na sua máquina. O OpenCastle transforma o que ele aprendeu em arquivos no seu repositório. Você os revisa em um pull request, como código, e o assistente de cada pessoa do time os lê antes da próxima tarefa.
+Seu assistente de IA se lembra do build que precisa de uma flag e da API de staging que limita as requisições, mas só na sua máquina. O OpenCastle transforma o que ele aprendeu em arquivos no seu repositório. Você os revisa em um pull request, como código, e o assistente de cada pessoa do time os lê antes da próxima tarefa.
 
 Funciona com **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode e Antigravity**, inclusive misturados no mesmo time. Não há servidor nem conta.
 
-## Comece rápido
+## Início rápido
 
 Você precisa do Node.js 22.5 ou mais recente e de um repositório Git.
 
@@ -58,7 +58,7 @@ Depois digite `/oc:bootstrap-customizations` uma vez no Claude Code ou no Copilo
 
 **Mudou de ideia?** `npx opencastle uninstall` remove tudo. Seus próprios textos, regras, skills e agentes ficam, e o que você escreveu em `.opencastle/` é guardado em `.opencastle.removed/`.
 
-**Prefere que o seu assistente faça isso?** Cole isto nele. Ele mostra a prévia primeiro e espera o seu sim:
+**Prefere que o seu assistente faça isso?** Cole isto nele. Ele mostra a prévia primeiro e espera a sua confirmação:
 
 > Set up OpenCastle in this repository by following https://www.opencastle.dev/llms.txt
 
@@ -68,7 +68,7 @@ O [passo a passo](../docs/quickstart.md) leva dez minutos e termina com a primei
 
 1. **Seu agente aprende algo** e salva como sempre faz.
 2. **Vira um arquivo.** Quando a sessão termina, o hook no Claude Code ou no VS Code escreve uma lição em `.opencastle/lessons/`. Uma memória que o seu assistente marcou como sendo sobre você fica na sua máquina. Leia o resto antes do commit, como leria qualquer mudança.
-3. **Seu time revisa,** no pull request com o trabalho.
+3. **Seu time revisa,** no pull request, junto com o trabalho.
 4. **Os agentes de todo mundo ficam sabendo.** Claude Code, Copilot, Cursor e Windsurf carregam as lições do time antes de cada tarefa.
 
 ## Comandos
@@ -86,12 +86,12 @@ O [passo a passo](../docs/quickstart.md) leva dez minutos e termina com a primei
 
 ## O que seus assistentes recebem
 
-- **Fatos sobre o seu projeto, tirados do código:** a stack com versões, comandos, rotas e modelos.
+- **Fatos sobre o seu projeto, tirados do código:** a stack com as versões, os comandos, as rotas e os modelos.
 - **13 agentes** com um papel cada, como desenvolvimento, revisão ou segurança, e **18 skills**, como testes ou acessibilidade. Você recebe os que combinam com o seu projeto e pode deixar qualquer um de fora.
 - **33 integrações,** como Supabase, Stripe ou Linear. O `init` escolhe as que o seu projeto usa.
 - **Uma única origem para todos os assistentes.** Cada um recebe o próprio formato, então um time pode misturá-los ou trocar de um para outro.
 
-Um assistente lê cerca de 3.000 tokens disso antes de cada tarefa: as instruções e um índice do resto. `npx opencastle explain` mostra o que isso é no seu projeto.
+Um assistente lê cerca de 3.000 tokens disso antes de cada tarefa: as instruções e um índice do resto. `npx opencastle explain` mostra em que isso consiste no seu projeto.
 
 ## Para mais de um repositório
 
@@ -101,6 +101,6 @@ Uma organização pode manter o seu padrão em um pacote npm que todos os reposi
 
 - [Conceitos](https://www.opencastle.dev/docs/concepts/) e [solução de problemas](https://www.opencastle.dev/docs/troubleshooting/)
 - [Como contribuir](../CONTRIBUTING.md) e a [arquitetura](../ARCHITECTURE.md)
-- [Relate uma vulnerabilidade](../SECURITY.md) em particular
+- [Relate uma vulnerabilidade](../SECURITY.md) de forma privada
 
 Licença MIT, veja [LICENSE](../LICENSE).

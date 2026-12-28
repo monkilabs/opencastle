@@ -31,7 +31,7 @@
 
 *Übersetzung des [englischen READMEs](../README.md), das im Zweifel gilt. Die verlinkten Dokumente sind auf Englisch.*
 
-Dein KI-Assistent merkt sich den Build, der eine bestimmte Option braucht, und die Staging-API, die Anfragen begrenzt, aber nur auf deinem Rechner. OpenCastle macht aus dem Gelernten Dateien in deinem Repository. Ihr prüft sie in einem Pull Request wie Code, und die Assistenten aller im Team lesen sie vor ihrer nächsten Aufgabe.
+Dein KI-Assistent merkt sich den Build, der eine bestimmte Option braucht, und die Staging-API, die Anfragen begrenzt, aber nur auf deinem Rechner. OpenCastle macht aus dem Gelernten Dateien in deinem Repository. Du prüfst sie in einem Pull Request wie Code, und die Assistenten aller im Team lesen sie vor ihrer nächsten Aufgabe.
 
 Es funktioniert mit **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode und Antigravity**, auch nebeneinander in einem Team. Es gibt keinen Server und kein Konto.
 
@@ -56,7 +56,7 @@ Die erste Zeile zeigt jeden Ort, an den es schreiben würde, und schreibt nichts
 
 Gib danach einmal `/oc:bootstrap-customizations` in Claude Code oder Copilot Chat ein. Ein Agent ergänzt, was der Code nicht sagen konnte. In einem neuen, leeren Projekt hat das Zeit bis später.
 
-**Doch nichts für dich?** `npx opencastle uninstall` nimmt alles wieder heraus. Deine eigenen Texte, Regeln, Skills und Agenten bleiben, und was du in `.opencastle/` geschrieben hast, liegt danach in `.opencastle.removed/`.
+**Doch nichts für dich?** `npx opencastle uninstall` entfernt alles wieder. Deine eigenen Texte, Regeln, Skills und Agenten bleiben, und was du in `.opencastle/` geschrieben hast, liegt danach in `.opencastle.removed/`.
 
 **Soll es lieber dein Assistent machen?** Füg ihm das ein. Er zeigt dir zuerst die Vorschau und wartet auf dein Ja:
 
@@ -69,17 +69,17 @@ Die [Anleitung](../docs/quickstart.md) dauert zehn Minuten und endet mit der ers
 1. **Dein Agent lernt etwas** und speichert es wie immer.
 2. **Daraus wird eine Datei.** Wenn die Sitzung endet, schreibt der Hook in Claude Code oder VS Code eine Lektion nach `.opencastle/lessons/`. Eine Erinnerung, die dein Assistent als etwas über dich markiert hat, bleibt auf deinem Rechner. Lies den Rest vor dem Commit, so wie du jede Änderung liest.
 3. **Dein Team prüft sie,** im Pull Request zusammen mit der Arbeit.
-4. **Die Agenten aller kennen sie.** Claude Code, Copilot, Cursor und Windsurf laden die Lektionen des Teams vor jeder Aufgabe.
+4. **Alle Agenten im Team kennen sie.** Claude Code, Copilot, Cursor und Windsurf laden die Lektionen des Teams vor jeder Aufgabe.
 
 ## Befehle
 
 | Befehl | Was er tut |
 | --- | --- |
-| `npx opencastle` | Sagt, wo du stehst und was du als Nächstes ausführst |
+| `npx opencastle` | Sagt, wo du stehst und was du als Nächstes ausführen kannst |
 | `npx opencastle sync` | Schreibt die Dateien aller Assistenten neu, nachdem du `.opencastle/` geändert hast |
 | `npx opencastle sync --check` | Schlägt fehl, wenn eine Datei nicht mehr zu ihrer Quelle passt. `npx opencastle ci` richtet das auf GitHub ein |
 | `npx opencastle add stripe` | Fügt eine Integration hinzu: ihren Skill und ihren MCP-Server. `add --list` zeigt alle 33 |
-| `npx opencastle remove stripe` | Nimmt sie wieder heraus |
+| `npx opencastle remove stripe` | Entfernt sie wieder |
 | `npx opencastle doctor` | Findet Probleme in der Einrichtung und prüft, was deine MCP-Server ausführen |
 
 [Alle Befehle und Optionen](https://www.opencastle.dev/docs/cli/).
@@ -91,15 +91,15 @@ Die [Anleitung](../docs/quickstart.md) dauert zehn Minuten und endet mit der ers
 - **33 Integrationen,** etwa Supabase, Stripe oder Linear. `init` wählt die aus, die dein Projekt verwendet.
 - **Eine Quelle für alle Assistenten.** Jeder bekommt sein eigenes Format, ein Team kann sie also mischen oder wechseln.
 
-Ein Assistent liest davon vor jeder Aufgabe etwa 3.000 Tokens: die Anweisungen und ein Verzeichnis des Rests. `npx opencastle explain` zeigt, was das in deinem Projekt ist.
+Ein Assistent liest davon vor jeder Aufgabe etwa 3.000 Tokens: die Anweisungen und ein Index für den Rest. `npx opencastle explain` zeigt, woraus das in deinem Projekt besteht.
 
 ## Für mehr als ein Repository
 
-Eine Organisation kann ihren Standard in einem npm-Paket halten, das jedes Repository erweitert: Anweisungen, Skills, Agenten und eine Richtlinie, welche MCP-Server laufen dürfen. Ein Repository darf strenger sein als dieser Standard, aber nie lockerer. Siehe [OpenCastle für Teams](https://www.opencastle.dev/docs/teams/).
+Eine Organisation kann ihren Standard in einem npm-Paket pflegen, auf dem jedes Repository aufbaut: Anweisungen, Skills, Agenten und eine Richtlinie, welche MCP-Server laufen dürfen. Ein Repository darf strenger sein als dieser Standard, aber nie lockerer. Siehe [OpenCastle für Teams](https://www.opencastle.dev/docs/teams/).
 
 ## Mehr
 
-- [Konzepte](https://www.opencastle.dev/docs/concepts/) und [Problemlösung](https://www.opencastle.dev/docs/troubleshooting/)
+- [Konzepte](https://www.opencastle.dev/docs/concepts/) und [Fehlerbehebung](https://www.opencastle.dev/docs/troubleshooting/)
 - [Mitmachen](../CONTRIBUTING.md) und die [Architektur](../ARCHITECTURE.md)
 - [Eine Sicherheitslücke melden](../SECURITY.md), vertraulich
 
