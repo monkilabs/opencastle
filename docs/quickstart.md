@@ -59,12 +59,10 @@ Use pnpm, never npm. Deploy via `make ship`.
 <!-- <<< OpenCastle managed <<< -->
 ```
 
-A file of yours inside a directory OpenCastle generates, such as
-`.cursor/rules/team.mdc`, is different: `init` names it, and the next sync
-removes it. Move it to `.opencastle/instructions/` and it compiles for every
-assistant instead. A skill or an agent is kept: one another tool wrote into a
-compiled skills or agents folder, as Devin, Claude Code and Copilot do, is
-moved into `.opencastle/skills/` or `.opencastle/agents/` and compiled for
+A rule of yours, such as `.cursor/rules/team.mdc`, stays where it is too, and
+only Cursor reads it. Move it to `.opencastle/instructions/`, and every
+assistant gets it. A skill or an agent of yours is moved for you, from
+`.claude/skills/` or `.claude/agents/` into `.opencastle/`, and compiled for
 every assistant.
 
 ## 2. Fill in what the code cannot say
@@ -170,8 +168,8 @@ is one `npx opencastle sync`.
 | Take out an integration, with its skill and MCP server | `npx opencastle remove chrome-devtools` |
 | Keep the skill and stop its MCP server | Put `"exclude": ["mcpServers/chrome-devtools"]` into `.opencastle/config.json`, then `npx opencastle sync` |
 | Leave out a skill or an agent | The same, with `"skills/seo-patterns"` or `"agents/writer"` |
-| Change a rule, such as "never push to `main`" | Write your own into `.opencastle/instructions/`, then `npx opencastle sync` |
-| Share one setup between a few repositories, without publishing a package | Put it into a folder beside them, and name its path from `.opencastle/`: `"extends": ["../../our-standard"]`. It works where that folder is checked out too |
+| Change a rule, such as "never push to `main`" | Write yours into `.opencastle/instructions/git.instructions.md`, then `npx opencastle sync`. Assistants are told that the project's own rules win. To drop our general rules altogether, name your file `general.instructions.md` |
+| Share one setup between a few repositories, without publishing a package | Put `instructions/`, `skills/` and `agents/` into a folder beside them, and name its path from `.opencastle/config.json`: `"extends": ["../../our-standard"]`. It works where that folder is checked out too |
 | Take OpenCastle out | `npx opencastle uninstall`. It shows what goes and what stays, and asks |
 
 ## Where things live
@@ -181,7 +179,8 @@ is one `npx opencastle sync`.
 | `.opencastle/` | **Yours**: the project's facts, lessons, the team config, and your own instructions, skills, agents, prompts and workflows. `sync` compiles from it. |
 | `.opencastle/lock.json`, `manifest.json`, `LESSONS-LEARNED.md` | Ours, rewritten by `sync`. Commit them. |
 | Your text around the managed block in a root file | **Yours**, kept byte for byte. |
-| The managed block, and generated directories such as `.claude/skills/` or `.cursor/rules/` | Ours, rewritten by every sync. |
+| The managed block, and generated directories such as `.claude/skills/` | Ours, rewritten by every sync. |
+| Rules of your own in `.cursor/rules/`, `.windsurf/rules/` and `.github/instructions/` | **Yours**, never touched. Ours stand beside them. |
 | The lessons each assistant loads (`.claude/rules/opencastle-lessons.md`, `.github/instructions/opencastle-lessons.instructions.md`, …) and `.github/hooks/opencastle.json` | Ours, rewritten from the lessons and by every sync. Commit them. |
 | `.claude/commands/` outside `oc/`, `.github/prompts/` files not starting `oc.`, the rest of `.claude/` and `.github/` | **Yours**, never touched. |
 | MCP config files (`.mcp.json`, `.vscode/mcp.json`, …) and `.claude/settings.json` | Shared: only OpenCastle's own entries are updated — its MCP servers, and its memory hook. |

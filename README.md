@@ -32,13 +32,13 @@ It works with **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode a
 You need Node.js 22.5 or newer and a Git repository.
 
 ```bash
-npx opencastle init --dry-run   # shows every file it would write, and writes nothing
+npx opencastle init --dry-run   # shows every place it writes to, and writes nothing
 npx opencastle init             # shows the same, asks once, and writes them
 ```
 
-For Claude Code, that's about 60 files. Commit them, like a lockfile:
+Every assistant gets its own files. For Claude Code that's about 60, for three assistants about 170. Commit them, like a lockfile:
 
-| Where | What |
+| For Claude Code | What |
 | --- | --- |
 | `.opencastle/` | The source of all of it, for you to edit: facts about your project, lessons, settings |
 | `CLAUDE.md` | A marked block below your own text, which stays as it is |
@@ -48,13 +48,13 @@ For Claude Code, that's about 60 files. Commit them, like a lockfile:
 
 Then type `/oc:bootstrap-customizations` once in Claude Code or Copilot Chat. An agent fills in what the code couldn't say.
 
-**Changed your mind?** `npx opencastle uninstall` takes it out again. Your own text, skills and agents stay.
+**Changed your mind?** `npx opencastle uninstall` takes it out again. Your own text, rules, skills and agents stay, and what you wrote in `.opencastle/` is kept in `.opencastle.removed/`.
 
 **Would you rather have your assistant do it?** Paste this. It shows you the preview first, and waits for your yes:
 
 > Set up OpenCastle in this repository by following https://www.opencastle.dev/llms.txt
 
-The [walkthrough](docs/quickstart.md) takes ten minutes, up to the first change made with it.
+The [walkthrough](docs/quickstart.md) takes ten minutes, and ends with the first change made with it.
 
 ## How a lesson travels
 
@@ -83,17 +83,15 @@ The [walkthrough](docs/quickstart.md) takes ten minutes, up to the first change 
 - **33 integrations,** such as Supabase, Stripe or Linear. `init` picks those your project uses.
 - **One source for every assistant.** Each gets its own format, so a team can mix them, or switch.
 
-An assistant reads only a short set of instructions every time. `npx opencastle explain` shows what that is, and how much of its context it takes.
+An assistant reads about 3,000 tokens of this before every task: the instructions, and an index of the rest. `npx opencastle explain` shows what that is in your project.
 
 ## For more than one repository
 
 An organisation can keep its standard in one npm package that every repository extends: instructions, skills, agents, and a policy for which MCP servers may run. A repository can be stricter than that, and never looser. See [OpenCastle for teams](https://www.opencastle.dev/docs/teams/).
 
-There is also an experimental part, [convoy](https://www.opencastle.dev/docs/use-cases), which plans a bigger piece of work and runs it with several agents in parallel. You can ignore it.
-
 ## More
 
-- [Walkthrough](docs/quickstart.md), [concepts](https://www.opencastle.dev/docs/concepts/) and [troubleshooting](https://www.opencastle.dev/docs/troubleshooting/)
+- [Concepts](https://www.opencastle.dev/docs/concepts/) and [troubleshooting](https://www.opencastle.dev/docs/troubleshooting/)
 - [Contributing](CONTRIBUTING.md), and the [architecture](ARCHITECTURE.md)
 - [Report a vulnerability](SECURITY.md) in private
 

@@ -32,7 +32,7 @@ const sections = [
     <p>Three kinds of path, and who owns each:</p>
     <ul class="docs-list">
       <li><strong>Yours:</strong> <code>.opencastle/</code>, and your own writing in a root file such as <code>CLAUDE.md</code> — above or below its <em>managed block</em>, the marked part every sync rewrites.</li>
-      <li><strong>Generated:</strong> the managed blocks, and whole directories such as <code>.claude/agents/</code> or <code>.cursor/rules/</code>. A file you add to one is removed by the next sync, except a skill, which sync moves into <code>.opencastle/skills/</code>. Put anything else in <code>.opencastle/</code> instead and it compiles for every assistant.</li>
+      <li><strong>Generated:</strong> the managed blocks, and whole directories such as <code>.claude/skills/</code>. A skill or an agent you add to one is moved into <code>.opencastle/</code> by the next sync, and compiled for every assistant. A rule you add to <code>.cursor/rules/</code>, <code>.windsurf/rules/</code> or <code>.github/instructions/</code> stays there, yours. Any other file you add to a generated directory is removed.</li>
       <li><strong>Shared:</strong> MCP config files. OpenCastle updates its own servers and leaves yours.</li>
     </ul>
     <p>Generated config is committed, like a lockfile: a teammate who clones the repository has working rules without running anything.</p>

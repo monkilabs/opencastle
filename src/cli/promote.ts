@@ -65,6 +65,7 @@ const HELP = `
     --from <path>   memory: read memory files from this directory, or this
                     one file, instead
     --force         skill: replace a team skill with the same name
+                    memory: write a lesson again that somebody deleted
     --dry-run       Say what would be written, and write nothing
     --json          memory: one line of JSON and exit 0, as the assistants'
                     memory hooks run it; an entry for another repository
