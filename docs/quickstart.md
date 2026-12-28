@@ -10,9 +10,9 @@ cd your-project
 npx opencastle init
 ```
 
-It reads the repository before asking anything — which assistants already have
-config, the stack and its versions, the commands, routes and models — then shows
-what it found and asks once:
+It reads the repository first: which assistants already have config, the stack
+and its versions, the commands, routes and models. Then it shows what it found
+and every place it writes to, and asks once:
 
 ```
   Found assistant config:
@@ -21,18 +21,29 @@ what it found and asks once:
   Will compile for:
     → Claude Code
 
-  Integrations detected:
+  Integrations:
     nextjs, supabase, vitest, chrome-devtools
 
+  What it writes:
+    + .opencastle/                         the source of all of it, for you to edit: project facts, lessons, settings
+    + CLAUDE.md                            a marked block below your own text, which stays as it is
+    + .claude/agents/                      12 agents
+    + .claude/skills/                      22 skills
+    + .claude/commands/oc/                 14 commands, such as /oc:implement-feature
+    + .claude/rules/opencastle-lessons.md  the team's lessons, once there are any
+    + .mcp.json                            the MCP servers next-devtools, chrome-devtools, Supabase
+    + .claude/settings.json                a hook: when a session ends, it runs "npx -y opencastle promote memory --json"
+    + .gitignore                           the folders that stay on your machine
+
+  To undo it all later: npx opencastle uninstall
+
   Set this up? [Y/n]
-  ✓ Populated 3 config files
-  ✓ Created 69 files
-  ✓ Merged into your existing CLAUDE.md
-    your content is above the managed block and is never overwritten
 ```
 
-`--yes` skips the question; `--customize` lets you pick the assistants and
-integrations by hand.
+`--dry-run` shows the same and writes nothing. `--yes` skips the question, and
+is needed where there is no terminal to ask in. `--customize` lets you pick the
+assistants and integrations by hand. If npm asks `Ok to proceed?` first, that is
+npm, about downloading OpenCastle.
 
 Your own writing in `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and the other root
 files stays where it is. The generated part goes into a marked block below it,
@@ -93,8 +104,10 @@ What is different from a hand-written `CLAUDE.md`:
 - **MCP servers, pinned and audited**, configured in each assistant's own format.
 - **Memory the team shares.** What agents remember about the project becomes a
   lesson when the agent stops, in Claude Code and VS Code, reviewed in the pull
-  request with the work; what they remember about you stays yours. Every
-  teammate's assistant loads the lessons before its next task.
+  request with the work. Every teammate's assistant loads the lessons before its
+  next task. A memory that Claude Code marked as being about you stays on your
+  machine. One without a mark becomes a lesson, so read what is new in
+  `.opencastle/lessons/` before you commit it.
 - **One source for every assistant** on the team, checked on every pull request.
 
 ## 4. See where you stand
@@ -118,8 +131,8 @@ Answer **y** to re-initialize, tick the extra assistants, and accept the
 detected stack. Each assistant gets its own format from the same source.
 
 To name them without a prompt, list every assistant the project should have,
-by id: `npx opencastle init --yes --ides claude-code,vscode,cursor`. The list
-replaces the one the manifest records, so leave none out.
+by id: `npx opencastle init --yes --assistants claude-code,vscode,cursor`. The
+list replaces the one the manifest records, so leave none out.
 
 ## 6. Keep it honest in CI
 
@@ -149,6 +162,17 @@ From 1.0 or earlier, commands move into the `/oc:` namespace. From 0.35 or
 earlier, `sync` also repairs the `.gitignore` block, the manifest and root files
 written without markers, keeping backups as `*.opencastle-backup`. Either way it
 is one `npx opencastle sync`.
+
+## Change or undo it
+
+| You want to | Do this |
+|-------------|---------|
+| Take out an integration, with its skill and MCP server | `npx opencastle remove chrome-devtools` |
+| Keep the skill and stop its MCP server | Put `"exclude": ["mcpServers/chrome-devtools"]` into `.opencastle/config.json`, then `npx opencastle sync` |
+| Leave out a skill or an agent | The same, with `"skills/seo-patterns"` or `"agents/writer"` |
+| Change a rule, such as "never push to `main`" | Write your own into `.opencastle/instructions/`, then `npx opencastle sync` |
+| Share one setup between a few repositories, without publishing a package | Put it into a folder beside them, and name its path from `.opencastle/`: `"extends": ["../../our-standard"]`. It works where that folder is checked out too |
+| Take OpenCastle out | `npx opencastle uninstall`. It shows what goes and what stays, and asks |
 
 ## Where things live
 
