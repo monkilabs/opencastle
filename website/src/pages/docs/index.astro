@@ -8,7 +8,7 @@ const integrationCount = Object.keys(PLUGINS).length;
 
 const pages = [
   {
-    href: '/docs/concepts',
+    href: '/docs/concepts/',
     title: 'Concepts',
     description: 'How OpenCastle works: one source for every assistant, what an assistant loads and when, agents, integrations, layers, the lock and lessons — with a glossary of the words the docs use.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
@@ -16,7 +16,7 @@ const pages = [
     badge: 'start here',
   },
   {
-    href: '/docs/agentic-development',
+    href: '/docs/agentic-development/',
     title: 'Agentic Development',
     description: 'Guide to agentic development and multi-agent orchestration. Vibecoding best practices, prompt patterns, specialist agents, quality gates, and how to coordinate AI agent teams.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg>`,
@@ -24,7 +24,7 @@ const pages = [
     badge: 'guide',
   },
   {
-    href: '/docs/cli',
+    href: '/docs/cli/',
     title: 'CLI Reference',
     description: 'Complete reference for every opencastle command — init, sync, add, doctor, remove, uninstall, the team commands explain, review, ci, baseline, plugin, promote and fleet, and the experimental convoy namespace.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
@@ -32,7 +32,7 @@ const pages = [
     badge: '15 commands',
   },
   {
-    href: '/docs/teams',
+    href: '/docs/teams/',
     title: 'OpenCastle for Teams',
     description: 'Share one standard across every repository: baselines your repositories extend, a policy for the MCP servers agents may start, a lock file that records what every assistant is given, and a review of what each change does.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
@@ -40,7 +40,7 @@ const pages = [
     badge: 'guide',
   },
   {
-    href: '/docs/prompts',
+    href: '/docs/prompts/',
     title: 'Prompt Templates',
     description: 'Ready-to-use prompt templates for the Team Lead agent. Brainstorm ideas, implement features, fix bugs, resolve PR comments, and generate task specs.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
@@ -48,7 +48,7 @@ const pages = [
     badge: '7 prompts',
   },
   {
-    href: '/docs/agent-plugins',
+    href: '/docs/agent-plugins/',
     title: 'Agent Plugins & Open Standards',
     description: 'AGENTS.md, Agent Skills, MCP and Agent Plugins 1.0 — what each covers and where OpenCastle writes it. Use any Agent Plugin in every assistant, and publish your team\'s standard as one.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
@@ -56,7 +56,7 @@ const pages = [
     badge: 'standard',
   },
   {
-    href: '/docs/plugins',
+    href: '/docs/plugins/',
     title: 'Integrations',
     description: 'Set up each integration: the skill it adds, how its MCP server signs in, and the config init writes for it.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 12h.01"/><path d="M17 12h.01"/><path d="M7 12h.01"/></svg>`,
@@ -64,7 +64,7 @@ const pages = [
     badge: `${integrationCount} integrations`,
   },
   {
-    href: '/docs/use-cases',
+    href: '/docs/use-cases/',
     title: 'Use Cases',
     description: 'When a convoy beats Claude Code /batch or Copilot CLI /fleet, and real convoy runs, end to end: plan and run a feature from one sentence, and write a spec, stop its run and resume it. Each with its time and cost.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="13" y2="11"/></svg>`,
@@ -72,7 +72,7 @@ const pages = [
     badge: '2 recipes',
   },
   {
-    href: '/docs/troubleshooting',
+    href: '/docs/troubleshooting/',
     title: 'Troubleshooting',
     description: 'What goes wrong and what clears it: commands not found, sync --check failing in CI, files a sync removed, version refusals, MCP servers that do not start, commands that do not appear.',
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
@@ -89,6 +89,16 @@ const pages = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href="https://www.opencastle.dev/docs/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://www.opencastle.dev/docs/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://www.opencastle.dev/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://www.opencastle.dev/og-image.png" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
   </head>
   <body>
@@ -246,7 +256,7 @@ const pages = [
                     <p class="quickstart__desc">No slash command here &mdash; ask for the prompt by name: <em>&ldquo;Run the bootstrap-customizations prompt in .agents/prompts/.&rdquo;</em></p>
                   </div>
                 </div>
-                <p class="quickstart__hint">Skip this step for brand-new projects &mdash; there&rsquo;s nothing to detect yet. How each assistant runs a prompt: <a href="/docs/prompts#how-to-use">Prompt Templates</a>.</p>
+                <p class="quickstart__hint">Skip this step for brand-new projects &mdash; there&rsquo;s nothing to detect yet. How each assistant runs a prompt: <a href="/docs/prompts/#how-to-use">Prompt Templates</a>.</p>
               </div>
             </div>
 
@@ -287,7 +297,7 @@ const pages = [
                           <p class="quickstart__desc">Ask for the prompt by name: <em>&ldquo;Run the implement-feature prompt: &hellip;&rdquo;</em></p>
                         </div>
                       </div>
-                      <p class="quickstart__desc">For common jobs a prompt gives it a fixed procedure &mdash; brainstorm, bug-fix, implement-feature and more; all of them work in your session, except convoy, which hands the work to the convoy planner. <a href="/docs/prompts#how-to-use">How each assistant runs them</a>.</p>
+                      <p class="quickstart__desc">For common jobs a prompt gives it a fixed procedure &mdash; brainstorm, bug-fix, implement-feature and more; all of them work in your session, except convoy, which hands the work to the convoy planner. <a href="/docs/prompts/#how-to-use">How each assistant runs them</a>.</p>
                     </div>
                   </div>
 
@@ -311,7 +321,7 @@ const pages = [
                           <p class="quickstart__desc"><strong>Merge:</strong> the work is on a branch of its own, and the run ends with the <code class="quickstart__code">git diff</code> and <code class="quickstart__code">git merge</code> commands for it. Your checkout is not touched.</p>
                         </div>
                       </div>
-                      <p class="quickstart__hint">Worked runs, with their time and cost: <a href="/docs/use-cases">Use cases</a>. Every command and option: <a href="/docs/cli#convoy">CLI reference</a>.</p>
+                      <p class="quickstart__hint">Worked runs, with their time and cost: <a href="/docs/use-cases/">Use cases</a>. Every command and option: <a href="/docs/cli/#convoy">CLI reference</a>.</p>
                     </div>
                   </div>
                 </div>
@@ -375,7 +385,7 @@ const pages = [
                 <p class="quickstart__label">Catch drift in CI</p>
                 <p class="quickstart__desc"><code class="quickstart__code">npx opencastle sync --check</code> compiles to a scratch directory and compares. It writes nothing and exits non-zero when a generated file no longer matches its source &mdash; someone edited <code class="quickstart__code">.cursor/rules/foo.mdc</code> by hand, dropped a file into a generated directory, or upgraded without recompiling. Without it, drift is invisible: a stale rule file still loads fine.</p>
                 <p class="quickstart__desc">Commit the generated config, like a lockfile &mdash; that is what gives the check something to compare, and what lets a teammate clone the repo and have working rules without running anything. Only <code class="quickstart__code">.env</code> and run artefacts are gitignored.</p>
-                <p class="quickstart__desc">Run <code class="quickstart__code">npm i -D opencastle &amp;&amp; npx opencastle sync &amp;&amp; npx opencastle ci</code> once. <code class="quickstart__code">sync</code> points the generated files at the copy you installed, and <code class="quickstart__code">ci</code> writes <code class="quickstart__code">.github/workflows/opencastle.yml</code>: checkout, install, <code class="quickstart__code">sync --check</code> with the OpenCastle version the project uses, and <code class="quickstart__code">review</code> on pull requests. On another CI, run <code class="quickstart__code">npx opencastle sync --check</code> with opencastle as a devDependency. See <a href="/docs/cli#ci">opencastle ci</a>.</p>
+                <p class="quickstart__desc">Run <code class="quickstart__code">npm i -D opencastle &amp;&amp; npx opencastle sync &amp;&amp; npx opencastle ci</code> once. <code class="quickstart__code">sync</code> points the generated files at the copy you installed, and <code class="quickstart__code">ci</code> writes <code class="quickstart__code">.github/workflows/opencastle.yml</code>: checkout, install, <code class="quickstart__code">sync --check</code> with the OpenCastle version the project uses, and <code class="quickstart__code">review</code> on pull requests. On another CI, run <code class="quickstart__code">npx opencastle sync --check</code> with opencastle as a devDependency. See <a href="/docs/cli/#ci">opencastle ci</a>.</p>
               </div>
             </div>
             <div class="quickstart__step">
@@ -389,14 +399,14 @@ const pages = [
               <span class="quickstart__num">&bull;</span>
               <div>
                 <p class="quickstart__label">Upgrade</p>
-                <p class="quickstart__desc"><code class="quickstart__code">npm i -D opencastle@latest</code>, then <code class="quickstart__code">npx opencastle sync</code>: it names each file it removes and counts the ones it changes; <code class="quickstart__code">git diff</code> shows them all. Read the diff and commit it. Something not working? <a href="/docs/troubleshooting">Troubleshooting</a>.</p>
+                <p class="quickstart__desc"><code class="quickstart__code">npm i -D opencastle@latest</code>, then <code class="quickstart__code">npx opencastle sync</code>: it names each file it removes and counts the ones it changes; <code class="quickstart__code">git diff</code> shows them all. Read the diff and commit it. Something not working? <a href="/docs/troubleshooting/">Troubleshooting</a>.</p>
               </div>
             </div>
             <div class="quickstart__step">
               <span class="quickstart__num">&bull;</span>
               <div>
                 <p class="quickstart__label">Share it across a team</p>
-                <p class="quickstart__desc"><code class="quickstart__code">npx opencastle baseline init</code> starts a standard every repository can extend, and <code class="quickstart__code">npx opencastle explain</code> shows a new teammate what their assistant is given and what they still need to set up. See <a href="/docs/teams">OpenCastle for Teams</a>.</p>
+                <p class="quickstart__desc"><code class="quickstart__code">npx opencastle baseline init</code> starts a standard every repository can extend, and <code class="quickstart__code">npx opencastle explain</code> shows a new teammate what their assistant is given and what they still need to set up. See <a href="/docs/teams/">OpenCastle for Teams</a>.</p>
               </div>
             </div>
           </div>

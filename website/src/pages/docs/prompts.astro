@@ -23,7 +23,7 @@ const categories = [
     label: 'Convoy',
     title: 'Convoy (experimental)',
     icon: categoryIcons.pipeline,
-    intro: `<p><code>/oc:convoy</code> hands work to the convoy planner and leaves the run to you. The planner's steps below run inside the CLI, which fills in their input — <code>npx opencastle convoy "&lt;task&gt;"</code> runs them, and so does the prompt. Step 1 sizes the request while step 5 plans it straight from the request and step 2 writes a PRD, all at the same time: a small change keeps that plan, with no PRD, and larger work keeps the PRD. <code>npx opencastle convoy plan --prd &lt;path&gt;</code> starts from a PRD you already have. Every step runs read-only. The fix steps run only when a check fails, and step 6 only with <code>--yes</code>, when nobody reads the plan before it runs. The convoy engine is experimental; its commands are on the <a href="/docs/cli#convoy">CLI page</a>.</p>`,
+    intro: `<p><code>/oc:convoy</code> hands work to the convoy planner and leaves the run to you. The planner's steps below run inside the CLI, which fills in their input — <code>npx opencastle convoy "&lt;task&gt;"</code> runs them, and so does the prompt. Step 1 sizes the request while step 5 plans it straight from the request and step 2 writes a PRD, all at the same time: a small change keeps that plan, with no PRD, and larger work keeps the PRD. <code>npx opencastle convoy plan --prd &lt;path&gt;</code> starts from a PRD you already have. Every step runs read-only. The fix steps run only when a check fails, and step 6 only with <code>--yes</code>, when nobody reads the plan before it runs. The convoy engine is experimental; its commands are on the <a href="/docs/cli/#convoy">CLI page</a>.</p>`,
   },
 ];
 
@@ -247,6 +247,16 @@ const workflowPaths = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href="https://www.opencastle.dev/docs/prompts/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://www.opencastle.dev/docs/prompts/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://www.opencastle.dev/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://www.opencastle.dev/og-image.png" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
   </head>
   <body>
