@@ -552,7 +552,7 @@ $ npx opencastle baseline check opencastle-baseline
             <code>.opencastle/</code> — stack notes, lessons, the manifest — is not part of it.
           </p>
           <p>
-            A baseline <code>baseline init</code> creates is also an <a href="/docs/agent-plugins">Agent Plugin</a>,
+            A baseline <code>baseline init</code> creates is also an <a href="/docs/agent-plugins/">Agent Plugin</a>,
             and is laid out as one: skills in <code>skills/</code>, portable servers in <code>mcp.json</code>, and
             <code>config.json</code> with the other four content directories in <code>dev.opencastle/</code>, so
             assistants that read Agent Plugins can install it as it is. In such a baseline a <code>config.json</code>
@@ -848,7 +848,7 @@ $ npx opencastle baseline check opencastle-baseline
             does share what it learns about a repository, inside Copilot and with everyone who can use it there. If your
             whole team uses GitHub Copilot, it may be all you need.
             <code>npx opencastle scan</code> counts what is on your machine, and how much of it reached a teammate; it works before you set
-            anything up, and <a href="/docs/cli#scan">writes nothing</a>.
+            anything up, and <a href="/docs/cli/#scan">writes nothing</a>.
             Not all of it belongs to the team, though, so OpenCastle keeps three scopes apart.
           </p>
           <div class="comparison-table-wrap">
@@ -857,7 +857,7 @@ $ npx opencastle baseline check opencastle-baseline
               <tbody>
                 <tr><td>Personal</td><td>Your assistant's own memory on your machine, and your own skills in <code>~/.claude/skills</code>, <code>~/.agents/skills</code>, <code>~/.codex/skills</code>, <code>~/.cursor/skills</code> or <code>~/.copilot/skills</code></td><td>You</td><td>In Claude Code and VS Code, what it remembers about the project becomes a lesson when the agent stops; Codex's, when you run <code>promote memory</code>. What it remembers about you stays. A skill you wrote: <code>promote skill</code></td></tr>
                 <tr><td>Team</td><td>Lessons in <code>.opencastle/lessons/</code>, and <code>.opencastle/skills/</code>, committed</td><td>Every assistant of everyone in the repository, once the pull request is merged</td><td>A lesson that holds in every repository graduates into the baseline's skill; <code>promote skill --to &lt;baseline&gt;</code></td></tr>
-                <tr><td>Organisation</td><td>A baseline: an <a href="/docs/agent-plugins">Agent Plugin</a> every repository extends</td><td>Every repository, and any assistant that installs the plugin</td><td>—</td></tr>
+                <tr><td>Organisation</td><td>A baseline: an <a href="/docs/agent-plugins/">Agent Plugin</a> every repository extends</td><td>Every repository, and any assistant that installs the plugin</td><td>—</td></tr>
               </tbody>
             </table>
           </div>
@@ -940,7 +940,7 @@ $ npx opencastle baseline check opencastle-baseline
           <h3 class="section-title">Team Commands</h3>
           <p>
             Seven commands. What each is for is below; their options, exit codes and every check they make are in
-            the <a class="docs-link" href="/docs/cli#teams">CLI reference</a>.
+            the <a class="docs-link" href="/docs/cli/#teams">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">explain</h4>
@@ -948,7 +948,7 @@ $ npx opencastle baseline check opencastle-baseline
           <p>
             What every assistant here is given, and what you still have to set up. Step 3 of the
             <a class="docs-link" href="#example">worked example</a> is a run; the options are in the
-            <a class="docs-link" href="/docs/cli#explain">CLI reference</a>.
+            <a class="docs-link" href="/docs/cli/#explain">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">review</h4>
@@ -958,7 +958,7 @@ $ npx opencastle baseline check opencastle-baseline
             look; step 4 of the worked example is a run. It explains rather than gates: it exits 0 whatever the change does, and 1 only when it cannot compare — when
             the sources do not resolve, for one — and <code>sync --check</code> is the gate. What gets ⚠️, and every case
             where it cannot compare:
-            <a class="docs-link" href="/docs/cli#review">CLI reference</a>.
+            <a class="docs-link" href="/docs/cli/#review">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">ci</h4>
@@ -972,7 +972,7 @@ $ npx opencastle baseline check opencastle-baseline
             <em>shop</em> has a <code>package-lock.json</code>, so the workflow installs with <code>npm ci</code> and the
             baseline resolves. <code>opencastle</code> is not one of its devDependencies, so the workflow pins the release
             that compiled the project; add it and the workflow runs that copy instead. Other package managers,
-            monorepos and where <code>--owners</code> writes: <a class="docs-link" href="/docs/cli#ci">CLI reference</a>.
+            monorepos and where <code>--owners</code> writes: <a class="docs-link" href="/docs/cli/#ci">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">baseline</h4>
@@ -980,7 +980,7 @@ $ npx opencastle baseline check opencastle-baseline
           <p>
             <code>init</code> scaffolds a baseline that is also an Agent Plugin, laid out like the package in step 1 of the worked example;
             <code>check</code> validates it the way every repository extending it will, and fails — exit 1 — on any of
-            the problems listed in the <a class="docs-link" href="/docs/cli#baseline">CLI reference</a>.
+            the problems listed in the <a class="docs-link" href="/docs/cli/#baseline">CLI reference</a>.
           </p>
           <pre><code>{baselineCheckOutput}</code></pre>
 
@@ -990,8 +990,8 @@ $ npx opencastle baseline check opencastle-baseline
             <code>check</code> loads an Agent Plugin the way an assistant that follows the standard does and says what it
             would refuse or skip; <code>build</code> writes the manifest and MCP file Claude Code reads instead of the
             portable ones; <code>index</code> writes the marketplace files Claude Code, Copilot, Cursor and Codex read for a
-            repository of plugins. How to use them: <a class="docs-link" href="/docs/agent-plugins">Agent Plugins</a>;
-            options: <a class="docs-link" href="/docs/cli#plugin">CLI reference</a>.
+            repository of plugins. How to use them: <a class="docs-link" href="/docs/agent-plugins/">Agent Plugins</a>;
+            options: <a class="docs-link" href="/docs/cli/#plugin">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">promote</h4>
@@ -999,7 +999,7 @@ $ npx opencastle baseline check opencastle-baseline
           <p>
             Copies a skill from your own skill directories into <code>.opencastle/skills/</code> or a baseline, or turns
             what Claude Code, VS Code and Codex remembered about the repository into lessons. See <a class="docs-link" href="#memory">Team Memory</a>
-            and the <a class="docs-link" href="/docs/cli#promote">CLI reference</a>.
+            and the <a class="docs-link" href="/docs/cli/#promote">CLI reference</a>.
           </p>
 
           <h4 class="arch-subheading">fleet</h4>
@@ -1007,7 +1007,7 @@ $ npx opencastle baseline check opencastle-baseline
           <p>
             Reads the committed lock of each directory you give it — nothing is installed or fetched — and shows which
             versions each repository runs and which MCP servers launch differently. Which directories
-            it skips: <a class="docs-link" href="/docs/cli#fleet">CLI reference</a>.
+            it skips: <a class="docs-link" href="/docs/cli/#fleet">CLI reference</a>.
           </p>
           <pre><code>{fleetOutput}</code></pre>
 
@@ -1015,8 +1015,8 @@ $ npx opencastle baseline check opencastle-baseline
           <p>
             <code>doctor</code> also checks the team's sources, the context budget, and the scripts and paths the team's
             content names; <code>sync</code> will not compile with an older OpenCastle than the one that compiled the
-            project. See <a class="docs-link" href="/docs/cli#doctor">doctor</a> and
-            <a class="docs-link" href="/docs/cli#sync">sync</a> in the CLI reference.
+            project. See <a class="docs-link" href="/docs/cli/#doctor">doctor</a> and
+            <a class="docs-link" href="/docs/cli/#sync">sync</a> in the CLI reference.
           </p>
         </section>
 

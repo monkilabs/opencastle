@@ -93,7 +93,7 @@ const commands = [
 <ol>
   <li><code>--assistants</code>. Nothing is detected and nothing is asked about assistants. The list replaces the one <code>.opencastle/manifest.json</code> records, so the same command gives the same files on a fresh clone, a teammate's machine and CI. A target the list leaves out loses what OpenCastle generated for it: the files its compile writes, its block in a shared root file such as <code>AGENTS.md</code>, its MCP servers, its lessons rule and its memory hook. Anything else in its folders, such as a rule or skill of yours or a generated file you edited, stays. A folder that is a link loses the link, never what it points to, and a root file that links to another file is left as it is. The plan names it before <code>init</code> asks and the summary names it again; the skills and agents among it become the team's, as <code>sync</code> makes them in a kept target's folders. <code>--dry-run</code> lists each file that would go and each that would stay. The order is kept: <code>convoy</code> runs on the first of them that has a runtime.</li>
   <li>The assistants the manifest records, on a project already set up, with any whose config has appeared since.</li>
-  <li>The <code>ides</code> of a baseline the project extends, when the project has none recorded yet. See the <a href="/docs/teams#config">config reference</a>.</li>
+  <li>The <code>ides</code> of a baseline the project extends, when the project has none recorded yet. See the <a href="/docs/teams/#config">config reference</a>.</li>
   <li>Detection, as above; with no assistant config at all, the editor <code>init</code> runs in, else VS Code.</li>
 </ol>
 <p><code>sync</code> compiles for the assistants the manifest records and never changes them; run <code>init --assistants</code> or <code>init --customize</code> to.</p>` },
@@ -124,7 +124,7 @@ const commands = [
     ],
     details: [
       { heading: 'What is preserved', content: `<p><code>.opencastle/</code> is never overwritten, nor your text around the managed block in a root file. Generated directories are rewritten whole, so a file of yours placed in one is removed; keep it in <code>.opencastle/</code>. The exception is a skill another tool wrote — a <code>&lt;name&gt;/SKILL.md</code> folder in a compiled skills directory that no source produces, the lock does not record, and that carries no OpenCastle marker: <code>sync</code> copies it into <code>.opencastle/skills/&lt;name&gt;/</code> and compiles it for every assistant (<code>--dry-run</code> says <em>Would keep</em>). So is an agent file another tool wrote, such as one Claude Code's <code>/agents</code> made in <code>.claude/agents/</code>: it is copied to <code>.opencastle/agents/&lt;name&gt;.agent.md</code>, under its subagent name, or <code>&lt;name&gt;-2</code> when a source already compiles an agent of that name, and Claude Code keeps the <code>tools</code> and <code>model</code> it was given. An MCP server entry you edited stays as you left it; one still exactly as an earlier release wrote it is updated to the current default, and named. When the stack drops an integration, <code>sync</code> and <code>remove</code> take out only a server <code>.opencastle/lock.json</code> says OpenCastle gave the project and that is still as it was written; your own server under the same name, <code>Sentry</code> or <code>chrome-devtools</code>, stays.</p>` },
-      { heading: 'Team sources and the lock', content: `<p><code>sync</code> writes <code>.opencastle/lock.json</code>, the record of what every assistant is given; commit it. When <code>.opencastle/config.json</code> exists, it is resolved first — baselines, the project's own content, MCP servers, policy — and any error, such as a baseline that is not installed or a server the policy refuses, means nothing is written. See <a href="/docs/teams">OpenCastle for Teams</a>.</p>
+      { heading: 'Team sources and the lock', content: `<p><code>sync</code> writes <code>.opencastle/lock.json</code>, the record of what every assistant is given; commit it. When <code>.opencastle/config.json</code> exists, it is resolved first — baselines, the project's own content, MCP servers, policy — and any error, such as a baseline that is not installed or a server the policy refuses, means nothing is written. See <a href="/docs/teams/">OpenCastle for Teams</a>.</p>
 <p>A project compiled by a newer OpenCastle than the one you run is refused, and so is an installed baseline older than the one the lock records (run <code>npm install</code>). <code>--allow-downgrade</code> goes back on purpose.</p>` },
       { heading: 'The command in what it writes', content: `<p>Where a compiled skill or prompt tells an agent to run OpenCastle, it names the copy to run: the project's own when <code>package.json</code> lists <code>opencastle</code> (<code>npx --no opencastle</code>, <code>pnpm exec opencastle</code> or <code>yarn opencastle</code>), else the release that compiled the project (<code>npx -y opencastle@&lt;version&gt;</code>). So an upgrade changes those files, and so does adding the dependency: run <code>sync</code> after either.</p>` },
       { heading: 'sync --check', content: `<p>Compiles to a scratch directory and compares, writing nothing. It fails when a generated file was edited by hand or not recompiled, when the lock is missing or stale, when the team's sources do not resolve or break the policy, when the memory hook is missing or out of date, and on any MCP problem <code>doctor</code> fails on. A skill or agent another tool added to a compiled folder is listed under <em>Skills and agents another tool added</em>, not <em>Not produced by any source</em>, because the next <code>sync</code> keeps it; it still fails the check until <code>sync</code> runs, since the other assistants do not have it yet. On GitHub Actions it annotates each drifted file with its fix and writes a table to the job summary; <code>--json</code> leaves the annotations out.</p>
@@ -201,7 +201,7 @@ const commands = [
       { flag: '--help, -h', desc: 'Show help' },
     ],
     details: [
-      { heading: 'Leaving out one server', content: `<p>To keep an integration's skill and leave out its MCP server, name the server under <code>exclude</code> in <a href="/docs/teams"><code>.opencastle/config.json</code></a>: <code>"exclude": ["mcpServers/chrome-devtools"]</code>. Then run <code>npx opencastle sync</code>.</p>` },
+      { heading: 'Leaving out one server', content: `<p>To keep an integration's skill and leave out its MCP server, name the server under <code>exclude</code> in <a href="/docs/teams/"><code>.opencastle/config.json</code></a>: <code>"exclude": ["mcpServers/chrome-devtools"]</code>. Then run <code>npx opencastle sync</code>.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle remove supabase', desc: 'Remove one integration' },
@@ -236,7 +236,7 @@ const commands = [
     category: 'runtime',
     name: 'convoy',
     summary: 'Experimental: plan multi-step work and run it with agents in parallel',
-    description: 'Plans multi-step work without changing anything, shows you the plan and asks once, then runs it on the agent runtime <code>opencastle init</code> set up: each task in its own git worktree, independent tasks at the same time, the result on a branch of its own. Your checkout is never touched. Runs are recorded in <code>.opencastle/convoy.db</code>, so an interrupted or failed run resumes instead of starting over. Worked runs, with their time and cost, are on <a href="/docs/use-cases">Use cases</a>.',
+    description: 'Plans multi-step work without changing anything, shows you the plan and asks once, then runs it on the agent runtime <code>opencastle init</code> set up: each task in its own git worktree, independent tasks at the same time, the result on a branch of its own. Your checkout is never touched. Runs are recorded in <code>.opencastle/convoy.db</code>, so an interrupted or failed run resumes instead of starting over. Worked runs, with their time and cost, are on <a href="/docs/use-cases/">Use cases</a>.',
     usage: 'npx opencastle convoy [task] [options]',
     options: [
       { flag: '--yes, -y', desc: 'With a task: run the plan without asking' },
@@ -315,7 +315,7 @@ const commands = [
     ✗ ACME_DB_URL — used by the acme-db MCP server (.opencastle/config.json); set it in .env or your shell
     → Linear: your assistant opens a browser to sign in the first time it starts the server
   …</code></pre>
-<p>The full run is in the <a href="/docs/teams#example">worked example</a>. A variable counts as set when it is in your shell or in <code>.env</code> at the project root. Warnings about the team's sources are listed at the end. It exits 1, saying why, when the sources do not resolve.</p>` },
+<p>The full run is in the <a href="/docs/teams/#example">worked example</a>. A variable counts as set when it is in your shell or in <code>.env</code> at the project root. Warnings about the team's sources are listed at the end. It exits 1, saying why, when the sources do not resolve.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle explain', desc: 'What this repository gives every assistant' },
@@ -378,7 +378,7 @@ const commands = [
     category: 'teams',
     name: 'baseline',
     summary: 'Create or check a baseline many repositories extend',
-    description: 'A baseline is an npm package that carries an organisation\'s instructions, skills, agents, MCP servers and policy. Repositories install it as a devDependency and name it in <code>extends</code>. One that <code>init</code> creates is also an <a href="/docs/agent-plugins">Agent Plugin</a>, so assistants that read Agent Plugins can install it as it is. <code>init</code> scaffolds one; <code>check</code> validates it the way every repository extending it will, and the way assistants load it.',
+    description: 'A baseline is an npm package that carries an organisation\'s instructions, skills, agents, MCP servers and policy. Repositories install it as a devDependency and name it in <code>extends</code>. One that <code>init</code> creates is also an <a href="/docs/agent-plugins/">Agent Plugin</a>, so assistants that read Agent Plugins can install it as it is. <code>init</code> scaffolds one; <code>check</code> validates it the way every repository extending it will, and the way assistants load it.',
     usage: 'npx opencastle baseline <init|check> [dir] [options]',
     options: [
       { flag: '--name <pkg>', desc: 'Package name for init (default: @your-org/opencastle-baseline)' },
@@ -399,7 +399,7 @@ const commands = [
     category: 'teams',
     name: 'plugin',
     summary: 'Check an Agent Plugin, build Claude Code\'s files, index a marketplace',
-    description: '<a href="/docs/agent-plugins">Agent Plugins 1.0</a> is the open package format for skills and MCP servers: <code>plugin.json</code>, <code>skills/&lt;name&gt;/SKILL.md</code> and <code>mcp.json</code>. GitHub Copilot, VS Code, Cursor, Codex, Kiro and Devin install one as it is. <code>plugin</code> checks one, writes the files Claude Code reads instead, and writes the marketplace file each assistant indexes plugins with.',
+    description: '<a href="/docs/agent-plugins/">Agent Plugins 1.0</a> is the open package format for skills and MCP servers: <code>plugin.json</code>, <code>skills/&lt;name&gt;/SKILL.md</code> and <code>mcp.json</code>. GitHub Copilot, VS Code, Cursor, Codex, Kiro and Devin install one as it is. <code>plugin</code> checks one, writes the files Claude Code reads instead, and writes the marketplace file each assistant indexes plugins with.',
     usage: 'npx opencastle plugin <check|build|index> [dir] [options]',
     options: [
       { flag: '--check', desc: 'build and index: change nothing; exit 1 if a file is out of date' },
@@ -444,7 +444,7 @@ const commands = [
 </ul>
 <p>Cursor keeps its memories on its own servers, and Copilot Memory lives on GitHub, so neither can be read. Memories that hold a credential it recognises, and ones already promoted, are left out (no check knows every credential, so read a new lesson before you commit it), and paths in your home directory are written as <code>~</code>. Each lesson records which memory it came from, so running it again adds only what is new. A memory edited since it was promoted updates its lesson in place: the title and body change, and the category, severity and citations someone set on the lesson stay. An edited memory whose lesson was archived is left out, naming the file the lesson was merged into: change that file instead. A lesson that somebody deleted, in a review for one, isn't written again from the same memory: <code>--force</code> does that. Lessons an earlier release wrote for each edit of one memory are named, so you can archive all but the newest. When the lessons rule leaves lessons out, the output ends by saying so, as <code>sync</code> does.</p>
 <p>A session often works in more than one repository, and the assistant files every memory under the one it started in. A memory about another names it in its frontmatter, <code>repository: api</code> or <code>repository: acme/api</code>, and becomes a lesson there, not here. The name is that repository's folder, looked up in the folder this checkout is in and never followed as a path, and the repository must be set up with OpenCastle. The lesson is an uncommitted change in that checkout, for a pull request there. A memory OpenCastle cannot place, because no such folder is there, or the folder is a link or another owner's repository, is held back with the reason and written nowhere; <code>--dry-run</code> and <code>--json</code> show where each one would go. To place one by hand, run <code>npx opencastle promote memory --from &lt;memory file&gt;</code> in the repository it is about. A lesson that landed here before its memory named another repository is named, so you can delete it.</p>
-<p>You rarely run it yourself. <code>init</code> and <code>sync</code> add a hook that runs <code>promote memory --json</code> when an agent stops: on <code>SessionEnd</code> in Claude Code's <code>.claude/settings.json</code>, beside any hooks of yours, and on <code>Stop</code> in VS Code's <code>.github/hooks/opencastle.json</code>. <code>--json</code> prints one line of JSON and always exits 0, as a hook needs. <code>sync --check</code> fails when the hook is missing, and <code>remove</code> takes it back. How lessons reach the team: <a href="/docs/teams#memory">Team Memory</a>.</p>` },
+<p>You rarely run it yourself. <code>init</code> and <code>sync</code> add a hook that runs <code>promote memory --json</code> when an agent stops: on <code>SessionEnd</code> in Claude Code's <code>.claude/settings.json</code>, beside any hooks of yours, and on <code>Stop</code> in VS Code's <code>.github/hooks/opencastle.json</code>. <code>--json</code> prints one line of JSON and always exits 0, as a hook needs. <code>sync --check</code> fails when the hook is missing, and <code>remove</code> takes it back. How lessons reach the team: <a href="/docs/teams/#memory">Team Memory</a>.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle promote skill deploy-runbook', desc: 'Your skill, in every teammate\'s assistant after the next sync' },
@@ -472,7 +472,7 @@ npx opencastle lesson archive <id> --into <file>`,
       { flag: '--help, -h', desc: 'Show help' },
     ],
     details: [
-      { heading: 'verify and archive', content: `<p><code>verify</code> says a lesson still holds: it stamps today\'s date and what the cited files hold now, so <code>doctor</code> stops reporting them. <code>archive</code> marks a lesson merged into the file <code>--into</code> names; it stays on record and leaves the list agents read. A lesson every repository needs goes into the baseline's skill: once the baseline version carrying it is installed, <code>--into skills/&lt;name&gt;</code> names that skill. How lessons reach the team: <a href="/docs/teams#memory">Team Memory</a>.</p>` },
+      { heading: 'verify and archive', content: `<p><code>verify</code> says a lesson still holds: it stamps today\'s date and what the cited files hold now, so <code>doctor</code> stops reporting them. <code>archive</code> marks a lesson merged into the file <code>--into</code> names; it stays on record and leaves the list agents read. A lesson every repository needs goes into the baseline's skill: once the baseline version carrying it is installed, <code>--into skills/&lt;name&gt;</code> names that skill. How lessons reach the team: <a href="/docs/teams/#memory">Team Memory</a>.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle lesson verify 2026-10-02-always-quote-shell-variables', desc: 'It still holds' },
@@ -500,7 +500,7 @@ npx opencastle lesson archive <id> --into <file>`,
     ~ acme-db
       npx -y @acme/db-mcp@2.2.0  — shop
       npx -y @acme/db-mcp@2.1.0  — admin</code></pre>
-<p>From the <a href="/docs/teams#example">worked example</a>. Directories without <code>.opencastle/</code> are skipped, one without a lock is listed as not yet synced by a release that writes one, and one whose lock this release cannot read is listed as such. Each repository is named by its <code>package.json</code> name, or else its directory.</p>` },
+<p>From the <a href="/docs/teams/#example">worked example</a>. Directories without <code>.opencastle/</code> are skipped, one without a lock is listed as not yet synced by a release that writes one, and one whose lock this release cannot read is listed as such. Each repository is named by its <code>package.json</code> name, or else its directory.</p>` },
     ],
     examples: [
       { cmd: 'npx opencastle fleet ~/src/*', desc: 'Every checkout in a directory' },
@@ -517,6 +517,16 @@ npx opencastle lesson archive <id> --into <file>`,
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href="https://www.opencastle.dev/docs/cli/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://www.opencastle.dev/docs/cli/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://www.opencastle.dev/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://www.opencastle.dev/og-image.png" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
   </head>
   <body>
@@ -796,7 +806,7 @@ Options:
           <h2 class="docs-category__title">Teams</h2>
           <p class="docs-subtitle">
             Baselines, policy and the lock these commands work with are explained in
-            <a href="/docs/teams">OpenCastle for Teams</a>.
+            <a href="/docs/teams/">OpenCastle for Teams</a>.
           </p>
           {commands.filter(c => c.category === 'teams').map(cmd => (
             <div class="plugin-card" id={cmd.id}>

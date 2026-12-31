@@ -55,6 +55,16 @@ const recipes = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href="https://www.opencastle.dev/docs/use-cases/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://www.opencastle.dev/docs/use-cases/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://www.opencastle.dev/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://www.opencastle.dev/og-image.png" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
   </head>
   <body>
@@ -104,7 +114,7 @@ const recipes = [
         </p>
         <div class="recipe-tip">
           <strong>Experimental:</strong> the convoy engine (<code>opencastle convoy</code>) is experimental
-          and may change. Every command and flag is on the <a href="/docs/cli#convoy">CLI page</a>.
+          and may change. Every command and flag is on the <a href="/docs/cli/#convoy">CLI page</a>.
         </div>
 
         <!-- ═══════════════ Convoy, /batch or /fleet ═══════════════ -->
@@ -184,7 +194,7 @@ const recipes = [
             <ul class="recipe-prereq">
               <li>Node.js 22.5 or later, and Git</li>
               <li>A git repository with at least one commit</li>
-              <li>An agent CLI, installed and signed in: Claude Code (<code>claude</code>), GitHub Copilot (<code>copilot</code>), Cursor (<code>cursor-agent</code>), OpenCode (<code>opencode</code>) or Codex (<code>codex</code>). The convoy uses the one for the assistant <code>opencastle init</code> sets up — see <a href="/docs/cli#convoy">Runtime</a></li>
+              <li>An agent CLI, installed and signed in: Claude Code (<code>claude</code>), GitHub Copilot (<code>copilot</code>), Cursor (<code>cursor-agent</code>), OpenCode (<code>opencode</code>) or Codex (<code>codex</code>). The convoy uses the one for the assistant <code>opencastle init</code> sets up — see <a href="/docs/cli/#convoy">Runtime</a></li>
               <li>Your project's checks as <code>package.json</code> scripts — <code>typecheck</code>, <code>lint</code>, <code>test</code>, <code>build</code> — if you want them run at the end</li>
             </ul>
           </section>
