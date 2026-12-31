@@ -31,9 +31,11 @@
 
 *Übersetzung des [englischen READMEs](../README.md), das im Zweifel gilt. Die verlinkten Dokumente sind auf Englisch.*
 
-Dein KI-Assistent merkt sich den Build, der eine bestimmte Option braucht, und die Staging-API, die Anfragen begrenzt, aber nur auf deinem Rechner. OpenCastle macht aus dem Gelernten Dateien in deinem Repository. Du prüfst sie in einem Pull Request wie Code, und die Assistenten aller im Team lesen sie vor ihrer nächsten Aufgabe.
+Claude Code merkt sich den Build, der eine bestimmte Option braucht, und die Staging-API, die Anfragen begrenzt, aber nur auf deinem Rechner. OpenCastle macht aus dem, was deine Assistenten lernen, Dateien in deinem Repository. Du prüfst sie in einem Pull Request wie Code, und die Assistenten aller im Team lesen sie vor ihrer nächsten Aufgabe.
 
 Es funktioniert mit **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode und Antigravity**, auch nebeneinander in einem Team. Es gibt keinen Server und kein Konto.
+
+**Arbeitet dein ganzes Team mit GitHub Copilot?** Dann reicht vielleicht [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory): Es teilt, was Copilot über ein Repository lernt, mit allen, die es dort nutzen können. OpenCastle ist für Teams, die verschiedene Assistenten nutzen oder eine Lektion prüfen wollen, bevor andere sie bekommen, und die sie in Git behalten möchten.
 
 ## Sieh dir zuerst deine eigene Zahl an
 

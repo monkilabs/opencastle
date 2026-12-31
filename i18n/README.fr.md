@@ -31,9 +31,11 @@
 
 *Traduction du [README anglais](../README.md), qui fait foi en cas de différence. Les documents vers lesquels il renvoie sont en anglais.*
 
-Votre assistant IA se souvient du build qui a besoin d'une option et de l'API de préproduction qui limite les requêtes, mais seulement sur votre machine. OpenCastle transforme ce qu'il a appris en fichiers dans votre dépôt. Vous les relisez dans une pull request, comme du code, et l'assistant de chaque membre de l'équipe les lit avant sa prochaine tâche.
+Claude Code se souvient du build qui a besoin d'une option et de l'API de préproduction qui limite les requêtes, mais seulement sur votre machine. OpenCastle transforme ce que vos assistants apprennent en fichiers dans votre dépôt. Vous les relisez dans une pull request, comme du code, et l'assistant de chaque membre de l'équipe les lit avant sa prochaine tâche.
 
 Il fonctionne avec **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode et Antigravity**, y compris côte à côte dans une même équipe. Il n'y a ni serveur ni compte.
+
+**Toute votre équipe utilise GitHub Copilot ?** Alors [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) peut suffire : il partage ce que Copilot apprend sur un dépôt avec toutes les personnes qui peuvent l'y utiliser. OpenCastle s'adresse aux équipes qui mélangent les assistants, ou qui veulent relire une leçon avant que les autres la reçoivent et la garder dans Git.
 
 ## Voyez d'abord votre propre chiffre
 
