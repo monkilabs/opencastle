@@ -475,7 +475,7 @@ describe('website matches the shipped CLI', () => {
 
 describe('the pitch leads with shared memory', () => {
   it('says what the tool does before listing what is inside', () => {
-    const does = readme.search(/OpenCastle turns what it learned into files in your repository/i)
+    const does = readme.search(/OpenCastle turns what your assistants learn into files in your repository/i)
     const inside = readme.indexOf('## What your assistants get')
     expect(does).toBeGreaterThan(-1)
     expect(does).toBeLessThan(inside)

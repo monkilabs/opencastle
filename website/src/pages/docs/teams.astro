@@ -841,10 +841,13 @@ $ npx opencastle baseline check opencastle-baseline
           <h3 class="section-title">Team Memory</h3>
           <p>
             What agents learn on a project, a command that fails or a convention written down nowhere else, is
-            worth more to the team than to the session that learned it, yet every assistant keeps it to one person:
+            worth more to the team than to the session that learned it, yet most assistants keep it to one person:
             Claude Code, Codex and VS Code on your machine, and Devin in its cloud, where memory
             <a class="docs-link" href="https://docs.devin.ai/product-guides/memory" target="_blank" rel="noopener noreferrer">"is not shared with your teammates or your organization"</a>.
-            <code>npx opencastle scan</code> counts yours, and how much of it reached a teammate; it works before you set
+            <a class="docs-link" href="https://docs.github.com/en/copilot/concepts/agents/copilot-memory" target="_blank" rel="noopener noreferrer">Copilot Memory</a>
+            does share what it learns about a repository, inside Copilot and with everyone who can use it there. If your
+            whole team uses GitHub Copilot, it may be all you need.
+            <code>npx opencastle scan</code> counts what is on your machine, and how much of it reached a teammate; it works before you set
             anything up, and <a href="/docs/cli#scan">writes nothing</a>.
             Not all of it belongs to the team, though, so OpenCastle keeps three scopes apart.
           </p>

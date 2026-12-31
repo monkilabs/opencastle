@@ -31,9 +31,11 @@
 
 *本文译自[英文版 README](../README.md)，如有出入，以英文版为准。文中链接的文档均为英文。*
 
-你的 AI 助手记得哪个构建需要加参数、哪个预发布 API 会限流，但这些只存在于你自己的机器上。OpenCastle 把它学到的东西变成仓库里的文件。你像审查代码一样在拉取请求中审查它们，团队里每个人的助手都会在开始下一个任务前读到。
+Claude Code 记得哪个构建需要加参数、哪个预发布 API 会限流，但这些只存在于你自己的机器上。OpenCastle 把你的助手学到的东西变成仓库里的文件。你像审查代码一样在拉取请求中审查它们，团队里每个人的助手都会在开始下一个任务前读到。
 
 支持 **Claude Code、GitHub Copilot、Cursor、Windsurf、Codex、OpenCode 和 Antigravity**，同一个团队里也可以混用。没有服务器，也不需要账号。
+
+**整个团队都在用 GitHub Copilot？** 那么 [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) 可能就够了：它会把 Copilot 在某个仓库中学到的内容分享给所有能在该仓库使用它的人。OpenCastle 适合同时使用多种助手的团队，也适合希望先审查经验再分享给其他人、并把它保存在 Git 里的团队。
 
 ## 先看看你自己的数字
 

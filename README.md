@@ -29,9 +29,11 @@
 
 </div>
 
-Your AI assistant remembers the build that needs a flag and the staging API that rate-limits, but only on your machine. OpenCastle turns what it learned into files in your repository. You review them in a pull request like code, and every teammate's assistant reads them before its next task.
+Claude Code remembers the build that needs a flag and the staging API that rate-limits, but only on your machine. OpenCastle turns what your assistants learn into files in your repository. You review them in a pull request like code, and every teammate's assistant reads them before its next task.
 
 It works with **Claude Code, GitHub Copilot, Cursor, Windsurf, Codex, OpenCode and Antigravity**, also side by side in one team. There is no server and no account.
+
+**Does your whole team use GitHub Copilot?** Then [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) may be enough: it shares what Copilot learns about a repository with everyone who can use it there. OpenCastle is for teams that mix assistants, or that want to review a lesson before others get it, and keep it in Git.
 
 ## See your own number first
 
