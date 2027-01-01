@@ -37,7 +37,7 @@ jobs:
     permissions: {}
     steps:
       - name: Send the Telegram alert
-        uses: monkilabs/.github/actions/notify-webhook@15326968123be3023e02aa6b72c42c0d726a3b2c # monkilabs/.github#4
+        uses: monkilabs/.github/actions/notify-webhook@fa3b22c66d64437df7e68d818f2f02bf30840644 # monkilabs/.github#4
         with:
           webhook-url: ${{ secrets.ALERT_WEBHOOK_URL }}
           what: MCP pin check failure alert

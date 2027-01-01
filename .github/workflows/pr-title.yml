@@ -35,4 +35,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check the title and the commit subjects
-        uses: monkilabs/.github/actions/pr-title@2ad41f90c9f3df2a40f023b4fbd5c94e19e38657 # monkilabs/.github#16
+        uses: monkilabs/.github/actions/pr-title@fa3b22c66d64437df7e68d818f2f02bf30840644 # monkilabs/.github#16

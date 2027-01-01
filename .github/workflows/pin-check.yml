@@ -33,7 +33,7 @@ jobs:
   pins:
     name: Pins
     if: github.event.pull_request.draft == false
-    uses: monkilabs/.github/.github/workflows/pin-check.yml@5353c0a793c74c736cc33ba0f1932b7da3f4d7c4 # monkilabs/.github#11
+    uses: monkilabs/.github/.github/workflows/pin-check.yml@fa3b22c66d64437df7e68d818f2f02bf30840644 # monkilabs/.github#11
     with:
       # A third-party action names a full version (`# v7.0.1`).
       # monkilabs/.github's own actions and workflows name the pull request
