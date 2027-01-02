@@ -53,11 +53,13 @@ export function inStore(source: string, store: string): string {
  * A memory's source without its hash: which assistant, and which file or
  * block. It stays the same when the memory is edited, so `promote memory`
  * finds the lesson it wrote before and updates it, rather than writing
- * another beside it.
+ * another beside it. A lesson an earlier release wrote can name a block with a
+ * path from this machine in full, which is written as ~ now.
  */
 export function memoryKey(source: string): string {
-  const hash = source.lastIndexOf('#')
-  return hash === -1 ? source : source.slice(0, hash + 1)
+  const shared = withoutHome(source)
+  const hash = shared.lastIndexOf('#')
+  return hash === -1 ? shared : shared.slice(0, hash + 1)
 }
 
 export interface MemorySource {
@@ -149,22 +151,53 @@ function within(path: string, roots: string[]): boolean {
   return roots.some((r) => p.some((x) => x === r || x.startsWith(r + sep)))
 }
 
+/** Text with the paths on its author's machine written as ~. */
+function withoutHome(text: string): string {
+  return text.split(home()).join('~').trim()
+}
+
+/** A name with its words apart: `use-tabs_here` as `use tabs here`. */
+function spaced(name: string): string {
+  return name.replace(/[-_]+/g, ' ')
+}
+
 /**
- * The text of a memory, ready to be a lesson: paths on its author's machine
- * written as ~, and nothing that looks like a credential.
+ * A name as the scan for credentials has to see it: as it is, since a key
+ * without its underscore is one the scan does not know, and with its words
+ * apart, since `password-is-…` only then reads as a password.
  */
-function prepare(label: string, body: string, skipped: Array<[string, string]>): string | null {
+function bothWays(name: string): string {
+  return `${name}\n${spaced(name)}`
+}
+
+/**
+ * A memory's title and text, ready to be a lesson: paths on its author's
+ * machine written as ~, and nothing that looks like a credential. The title
+ * counts as much as the text: it is committed too, in the lesson, the index and
+ * every assistant's rules. It is scanned on one line, as it will be written, and
+ * before its first letter is a capital, which is enough to hide a key. Where it
+ * is made from a name, `scanned` is what to scan in its place.
+ */
+function prepare(
+  label: string,
+  title: string,
+  body: string,
+  skipped: Array<[string, string]>,
+  scanned?: string,
+): { title: string; body: string } | null {
   if (!body.trim()) {
     skipped.push([label, 'empty'])
     return null
   }
-  const shared = body.split(home()).join('~').trim()
-  const scan = scanForSecrets(shared, label)
-  if (!scan.clean) {
-    skipped.push([label, `holds what looks like a ${scan.findings[0].pattern} (line ${scan.findings[0].line})`])
+  const shared = { title: withoutHome(title).replace(/[\r\n]+/g, ' '), body: withoutHome(body) }
+  for (const part of ['title', 'body'] as const) {
+    const { clean, findings } = scanForSecrets(part === 'title' ? (scanned ?? shared.title) : shared.body, label)
+    if (clean) continue
+    const where = part === 'title' ? 'in its title' : `line ${findings[0].line}`
+    skipped.push([label, `holds what looks like a ${findings[0].pattern} (${where})`])
     return null
   }
-  return shared
+  return { title: asTitle(shared.title), body: shared.body }
 }
 
 // ── Claude Code ───────────────────────────────────────────────
@@ -206,17 +239,69 @@ interface MemoryFile {
   description?: string
   type?: string
   repository?: string
+  /** Its frontmatter could not be read, and no `type` was found in it. */
+  unreadable?: true
   body: string
 }
 
+/** The types of memory a team can use. A `user` memory is about one person. */
+const TEAM_TYPES = ['feedback', 'project', 'reference']
+
 /**
- * The repository a memory's frontmatter names. A list, or anything else that
- * is not one name, is kept as JSON: it names no repository a lesson could go
- * to, and must not read as naming none.
+ * A field that decides where a memory may go: its `type` or its `repository`.
+ * A list, or anything else that is not one name, is kept as JSON: it is no type
+ * a team shares and no repository a lesson could go to, and must not read as
+ * the field being absent.
  */
-function namedRepository(value: unknown): string | undefined {
+function named(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined
   return (typeof value === 'string' ? value.trim() : JSON.stringify(value)) || undefined
+}
+
+/**
+ * The frontmatter's fields, or null when it has none that can be read: not
+ * YAML, or YAML for something else, as `type:user` is a word and not a field.
+ */
+function fieldsOf(frontmatter: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = parseYaml(frontmatter) ?? {}
+    return typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/** Of the types found, one that keeps the memory back before one that shares it. */
+function strictest(types: string[]): string | undefined {
+  return types.find((t) => !TEAM_TYPES.includes(t)) ?? types[0]
+}
+
+/**
+ * The type the fields give: their own, or one under `metadata`, a field there
+ * or in a list. Without any, a line that says `type: user` still counts, as it
+ * may only be indented wrong. Another line does not: `Type: application/json`
+ * in a description says nothing about the memory.
+ */
+function typeOf(fields: Record<string, unknown>, frontmatter: string): string | undefined {
+  const { metadata } = fields
+  const types = [fields, ...(Array.isArray(metadata) ? (metadata as unknown[]) : [metadata])]
+    .flatMap((level) => (level && typeof level === 'object' ? Object.entries(level) : []))
+    .filter(([key]) => key.toLowerCase() === 'type')
+    .map(([, value]) => named(value))
+    .filter((type) => type !== undefined)
+  return strictest(types) ?? (/^[ \t-]*type:[ \t]*user[ \t]*$/im.test(frontmatter) ? 'user' : undefined)
+}
+
+/**
+ * The type a line gives, in frontmatter whose fields cannot be read. One inside
+ * a line, as in `metadata: {type: user}`, can keep the memory back but not
+ * share it: a description can hold such words too.
+ */
+function typeByLine(frontmatter: string): string | undefined {
+  const found = (pattern: RegExp): string[] => [...frontmatter.matchAll(pattern)].map((l) => l[1].trim()).filter(Boolean)
+  const own = found(/^[ \t-]*["']?type["']?[ \t]*:[ \t]*["']?(.*?)["']?[ \t]*$/gim)
+  const inside = found(/[{,][ \t]*["']?type["']?[ \t]*:[ \t]*["']?([^"',{}\r\n]*)/gim)
+  return strictest([...own, ...inside.filter((t) => !TEAM_TYPES.includes(t))])
 }
 
 /** Markdown memory files, with or without frontmatter; MEMORY.md is an index. */
@@ -226,24 +311,26 @@ function readMemoryFiles(dir: string, only?: string): MemoryFile[] {
     if (!file.endsWith('.md') || file === 'MEMORY.md') continue
     const abs = join(dir, file)
     if (!statSync(abs).isFile()) continue
-    const text = readFileSync(abs, 'utf8').replace(/^﻿/, '')
-    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
-    let meta: Record<string, unknown> = {}
-    try {
-      meta = m ? ((parseYaml(m[1]) ?? {}) as Record<string, unknown>) : {}
-    } catch {
-      // The rest can be done without. Where the memory belongs cannot: read as
-      // naming no repository, it would become a lesson of the wrong one.
-      meta = { repository: /^\s*repository:\s*["']?(.*?)["']?\s*$/m.exec(m?.[1] ?? '')?.[1] }
-    }
+    // Without the byte order mark, or a blank line, that would hide the frontmatter.
+    const text = readFileSync(abs, 'utf8').trimStart()
+    const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
+    const fields = m ? fieldsOf(m[1]) : {}
+    // Most of the rest can be done without. Whose the memory is and where it
+    // belongs cannot: read as having no type, one about its author would be
+    // shared with the team, and read as naming no repository, it would become a
+    // lesson of the wrong one.
+    const meta = fields ?? { repository: /^\s*repository:\s*["']?(.*?)["']?\s*$/m.exec(m![1])?.[1] }
     const nested = meta.metadata && typeof meta.metadata === 'object' ? (meta.metadata as Record<string, unknown>) : {}
-    const type = typeof meta.type === 'string' ? meta.type : typeof nested.type === 'string' ? nested.type : undefined
+    const type = fields ? typeOf(fields, m?.[1] ?? '') : typeByLine(m![1])
+    // Dashes that open no frontmatter this can read may still be meant as some.
+    const unreadable = m ? !fields && !type : text.startsWith('---')
     out.push({
       file,
       name: typeof meta.name === 'string' ? meta.name : file.replace(/\.md$/, ''),
       description: typeof meta.description === 'string' ? meta.description : undefined,
       type,
-      repository: namedRepository(meta.repository ?? nested.repository),
+      repository: named(meta.repository ?? nested.repository),
+      ...(unreadable && { unreadable }),
       body: (m ? m[2] : text).trim(),
     })
   }
@@ -257,21 +344,25 @@ function readMemoryFiles(dir: string, only?: string): MemoryFile[] {
 function fromMemoryFiles(dir: string, prefix: string, skipped: Array<[string, string]>, only?: string): MemoryCandidate[] {
   const out: MemoryCandidate[] = []
   for (const memory of readMemoryFiles(dir, only)) {
+    if (memory.unreadable) {
+      skipped.push([memory.file, 'its frontmatter cannot be read, so it may be about you: correct the frontmatter to share it'])
+      continue
+    }
     // Corrections, project notes and pointers to where things live are the
     // team's; a `user` memory is about one person, and stays theirs.
-    if (memory.type && !['feedback', 'project', 'reference'].includes(memory.type)) {
+    if (memory.type && !TEAM_TYPES.includes(memory.type)) {
       skipped.push([memory.file, memory.type === 'user' ? 'about you, not the project' : `a ${memory.type} memory`])
       continue
     }
     const heading = /^#\s+(.+)\r?\n?/.exec(memory.body)
-    const title = asTitle(memory.description ?? heading?.[1] ?? memory.name.replace(/[-_]+/g, ' '))
+    const title = memory.description ?? heading?.[1]
     const raw = !memory.description && heading ? memory.body.slice(heading[0].length) : memory.body
-    const body = prepare(memory.file, raw, skipped)
-    if (body === null) continue
+    const name = withoutHome(memory.name)
+    const shared = title === undefined ? prepare(memory.file, spaced(name), raw, skipped, bothWays(name)) : prepare(memory.file, title, raw, skipped)
+    if (shared === null) continue
     out.push({
       label: memory.file,
-      title,
-      body,
+      ...shared,
       source: `${prefix}:${memory.file}#${digest(memory.body)}`,
       ...(memory.repository && { repository: memory.repository }),
     })
@@ -389,11 +480,13 @@ function readCodexFile(file: string, projectRoot: string): MemorySource {
   const text = readFileSync(file, 'utf8').replace(/^﻿/, '')
   const blocks = text.split(/^(?=# Task Group:)/m).filter((b) => b.startsWith('# Task Group:'))
   for (const block of blocks) {
-    const group = /^# Task Group:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? 'Codex memory'
+    // The group's name is the lesson's title, and part of the source it records.
+    const group = withoutHome(/^# Task Group:\s*(.+)$/m.exec(block)?.[1] ?? 'Codex memory')
     const appliesTo = /^applies_to:\s*(.*)$/m.exec(block)?.[1] ?? ''
     const cwd = /cwd=\s*((?:~|[A-Za-z]:[\\/]|\/)[^\s;,)]*)/.exec(appliesTo)?.[1]
     if (!cwd || !within(expandHome(cwd), roots)) continue
-    const label = `MEMORY.md: ${group}`
+    // Messages show the label, so a name that holds a credential is not in it.
+    const label = scanForSecrets(bothWays(group), 'MEMORY.md').clean ? `MEMORY.md: ${group}` : 'MEMORY.md: a task group'
     const parts = [
       ['Reusable knowledge', section(block, /^reusable knowledge/i)],
       ['Failures and how to do differently', section(block, /^failures/i)],
@@ -404,9 +497,9 @@ function readCodexFile(file: string, projectRoot: string): MemorySource {
       skipped.push([label, 'no reusable knowledge or failures, only tasks and preferences'])
       continue
     }
-    const body = prepare(label, parts.map(([h, b]) => `## ${h}\n\n${b}`).join('\n\n'), skipped)
-    if (body === null) continue
-    candidates.push({ label, title: asTitle(group), body, source: `codex-memory:${group}#${digest(body)}` })
+    const shared = prepare(label, group, parts.map(([h, b]) => `## ${h}\n\n${b}`).join('\n\n'), skipped, bothWays(group))
+    if (shared === null) continue
+    candidates.push({ label, ...shared, source: `codex-memory:${group}#${digest(shared.body)}` })
   }
   return { assistant: 'Codex', where: file, candidates, skipped }
 }

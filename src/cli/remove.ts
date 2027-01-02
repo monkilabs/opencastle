@@ -5,7 +5,8 @@ import { installAbove, notSetUpHere, readManifest } from './manifest.js'
 import { removeDirIfExists } from './copy.js'
 import { removeGitignoreBlock, predictGitignoreStrip, LOCAL_DIRS } from './gitignore.js'
 import { confirm, select, closePrompts, c } from './prompt.js'
-import { memoryHookPaths, stripMemoryHooks } from './memory-hooks.js'
+import { outsideProject } from './drop-targets.js'
+import { CLAUDE_SETTINGS, memoryHookPaths, stripMemoryHooks, VSCODE_HOOK_FILE } from './memory-hooks.js'
 import { LESSON_RULES } from './lessons-rules.js'
 import { stripManagedBlockFromFile, predictStripFile } from './managed-block.js'
 import { resolveManagedPaths, ownerOf, removeOwnedFiles, pruneEmptyDirs } from './managed-paths.js'
@@ -280,16 +281,29 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
   for (const adapter of adapters) {
     legacyOutputs.push(...(adapter.getLegacyOutputs?.(projectRoot) ?? []))
   }
+  // The manifest is a file anyone can edit, and a link can lead anywhere: a
+  // recorded `../` had `--all --yes` delete the folder the project sits in. What
+  // leads out of the project is left alone. Decided once, here, so the preview
+  // and the removal read the same lists.
+  const refused = new Map<string, string>()
+  const inside = (p: string): boolean => {
+    const why = outsideProject(projectRoot, p)
+    if (why) refused.set(p, why)
+    return !why
+  }
+
   const frameworkPaths = [
     ...managed.framework.filter((p) => !mcpPaths.has(p)),
     ...legacyOutputs.filter((p) => !managed.framework.includes(p)),
-  ]
+  ].filter(inside)
   // `.opencastle/` is handled explicitly below, so drop it here — listing it in
   // both places printed it twice and counted it twice in "Removed N path(s)".
   const customizablePaths = managed.customizable.filter(
-    (p) => !mcpPaths.has(p) && p !== '.opencastle/',
+    (p) => !mcpPaths.has(p) && p !== '.opencastle/' && inside(p),
   )
-  const mergedPaths = managed.merged
+  const mergedPaths = managed.merged.filter(inside)
+  const mcpEdits = new Set([...mcpPaths].filter(inside))
+  const gitignoreEdit = inside('.gitignore')
   const legacyManifestPath = resolve(projectRoot, '.opencastle.json')
   const hasLegacy = existsSync(legacyManifestPath)
 
@@ -314,12 +328,18 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
 
   // The memory hook runs OpenCastle, which this is the step before uninstalling,
   // so it goes in both modes; the lessons rules are text, and stay with the files.
-  const hookPaths = memoryHookPaths(projectRoot)
-  const lessonRulePaths = Object.values(LESSON_RULES).map((r) => r.path).filter((p) => existsSync(resolve(projectRoot, p)))
+  const hooks = memoryHookPaths(projectRoot)
+  const hookPaths = hooks.filter(inside)
+  const hookIdes = [
+    ...(hookPaths.includes(CLAUDE_SETTINGS) ? ['claude-code'] : []),
+    ...(hookPaths.includes(VSCODE_HOOK_FILE) ? ['vscode'] : []),
+  ]
+  const lessonRulePaths = Object.values(LESSON_RULES).map((r) => r.path).filter((p) => existsSync(resolve(projectRoot, p)) && inside(p))
   if (mode === 'keep-files') {
     console.log('  Will remove:')
     console.log(`    ${c.dim('.opencastle/manifest.json')}`)
     for (const p of hookPaths) console.log(`    ${c.dim(`the memory hook in ${p}`)}`)
+    for (const p of hooks.filter((h) => refused.has(h))) console.log(`    ${c.yellow('!')} ${c.dim(`not the memory hook in ${p}: ${refused.get(p)}`)}`)
     console.log('\n  Every generated file stays exactly where it is.')
     console.log(`  Afterwards: ${c.bold('npm uninstall opencastle')}\n`)
   } else {
@@ -343,13 +363,13 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
     // block is deleted. Announcing "your own writing stays" over a file about to
     // disappear is the preview lying, so each outcome is predicted rather than
     // assumed. `previewCoOwned` reads the same files the strip functions will.
-    const coOwned = await previewCoOwned(projectRoot, mergedPaths, mcpPaths, mcpOwner, createdConfigs)
+    const coOwned = await previewCoOwned(projectRoot, mergedPaths, mcpEdits, mcpOwner, createdConfigs)
 
     // `.gitignore` joins the same two lists as every other co-owned file, rather
     // than being appended after them. Printed last, its deletion line landed
     // *under* the "Edited, not deleted" heading — the preview filing a file it
     // was about to unlink under the one heading that promises it will survive.
-    const gitignoreOutcome = await predictGitignoreStrip(projectRoot)
+    const gitignoreOutcome = gitignoreEdit ? await predictGitignoreStrip(projectRoot) : null
     const gitignoreEntry =
       gitignoreOutcome === 'deleted'
         ? { path: '.gitignore', outcome: 'deleted' as const, note: 'it holds nothing but our block' }
@@ -373,6 +393,10 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
     if (own.length > 0) {
       console.log(`\n  ${c.bold('Yours, and stays')}\n`)
       for (const { to } of own) console.log(`    ${c.green('=')} ${to}`)
+    }
+    if (refused.size > 0) {
+      console.log(`\n  ${c.bold('Will not touch, as a link or the manifest points elsewhere')}\n`)
+      for (const [p, why] of refused) console.log(`    ${c.yellow('!')} ${p} ${c.dim(`— ${why}`)}`)
     }
     console.log()
   }
@@ -405,7 +429,7 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
     // `readManifest`, so dropping only the new path left the project still
     // reporting as installed under a heading that said otherwise.
     if (hasLegacy) await unlink(legacyManifestPath).catch(() => {})
-    stripMemoryHooks(projectRoot)
+    stripMemoryHooks(projectRoot, hookIdes)
     console.log(`\n  ${c.green('✓')} The files are yours now. OpenCastle no longer changes them.`)
     console.log(`  You can uninstall: ${c.bold('npm uninstall opencastle')}\n`)
     closePrompts()
@@ -462,20 +486,23 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
   // the file.
   const unreadable: string[] = []
   for (const ide of ides) {
-    const outcome = await stripManagedMcpServers(
-      projectRoot,
-      ide,
-      createdConfigs.has(getMcpConfigRelPath(ide)),
-      ...priorTeam(projectRoot),
-      priorIntegrations(projectRoot, getMcpConfigRelPath(ide)),
-    )
-    if (outcome === 'deleted') removed++
-    else if (outcome === 'stripped') stripped++
-    else if (outcome === 'unreadable') unreadable.push(getMcpConfigRelPath(ide))
-    const mcpParent = dirname(resolve(projectRoot, getMcpConfigRelPath(ide)))
-    if (mcpParent !== projectRoot) parents.add(mcpParent)
+    const rel = getMcpConfigRelPath(ide)
+    if (mcpEdits.has(rel)) {
+      const outcome = await stripManagedMcpServers(
+        projectRoot,
+        ide,
+        createdConfigs.has(rel),
+        ...priorTeam(projectRoot),
+        priorIntegrations(projectRoot, rel),
+      )
+      if (outcome === 'deleted') removed++
+      else if (outcome === 'stripped') stripped++
+      else if (outcome === 'unreadable') unreadable.push(rel)
+      const mcpParent = dirname(resolve(projectRoot, rel))
+      if (mcpParent !== projectRoot) parents.add(mcpParent)
+    }
     const legacyRel = LEGACY_MCP_CONFIGS[ide]
-    if (legacyRel) {
+    if (legacyRel && mcpEdits.has(legacyRel)) {
       const legacy = await retireLegacyMcpConfig(projectRoot, ide, createdConfigs.has(legacyRel), ...priorTeam(projectRoot), priorIntegrations(projectRoot))
       if (legacy === 'deleted') removed++
       else if (legacy === 'stripped') stripped++
@@ -483,7 +510,7 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
     }
   }
 
-  for (const p of stripMemoryHooks(projectRoot)) {
+  for (const p of stripMemoryHooks(projectRoot, hookIdes)) {
     if (existsSync(resolve(projectRoot, p))) stripped++
     else removed++
     parents.add(dirname(resolve(projectRoot, p)))
@@ -520,16 +547,21 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
     // A second uninstall used to delete the first one's rescue copy, which is
     // the one thing this parking is for. Suffix instead.
     const parked = parkedDirFor(projectRoot)
+    // Asked before the link moves. Linked from elsewhere, other projects may use
+    // the folder: only the link is parked, and what is in the folder stays.
+    const linked = outsideProject(projectRoot, '.opencastle') !== null
     await rename(opencastleDir, parked)
     // The run directories go with it, and they are empty: `sync` creates
     // `runs/`, `artifacts/`, `worktrees/` and `baselines/` on every invocation
     // whether or not anything runs. A rescue copy is meant to hold what the
     // user wrote, not four empty folders the tool made for itself — and the
     // claim is that no command leaves an empty directory of ours behind.
-    pruneEmptyDirs(
-      LOCAL_DIRS.map((d) => resolve(parked, d.replace(/^\.opencastle\//, ''))),
-      parked,
-    )
+    if (!linked) {
+      pruneEmptyDirs(
+        LOCAL_DIRS.map((d) => resolve(parked, d.replace(/^\.opencastle\//, ''))),
+        parked,
+      )
+    }
     keptDir = relative(projectRoot, parked)
     removed++
   }
@@ -553,8 +585,8 @@ export async function removeOpenCastle(args: readonly string[]): Promise<void> {
   // The summary said "+ .gitignore block" either way, which describes an edit —
   // so a run that had just unlinked the whole file reported taking a block out
   // of it, exactly the same wording as a run that left the user's rules in place.
-  const gitignoreWas = await predictGitignoreStrip(projectRoot)
-  const gitignoreResult = await removeGitignoreBlock(projectRoot)
+  const gitignoreWas = gitignoreEdit ? await predictGitignoreStrip(projectRoot) : null
+  const gitignoreResult = gitignoreEdit ? await removeGitignoreBlock(projectRoot) : null
 
   const gitignoreNote =
     gitignoreResult !== 'removed'

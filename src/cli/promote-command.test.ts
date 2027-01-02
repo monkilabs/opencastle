@@ -177,6 +177,135 @@ describe.skipIf(!built)('opencastle promote', () => {
       expect(run(project, 'sync', '--check').status).toBe(0)
     })
 
+    /** Every file of the project with its content, but git's own. */
+    const tree = (dir = project, rel = ''): Record<string, string> =>
+      Object.assign(
+        {},
+        ...readdirSync(join(dir, rel), { withFileTypes: true })
+          .filter((e) => e.name !== '.git')
+          .map((e) => {
+            const path = join(rel, e.name)
+            return e.isDirectory() ? { [`${path}/`]: '', ...tree(dir, path) } : { [path]: readFileSync(join(dir, path), 'utf8') }
+          }),
+      ) as Record<string, string>
+
+    it('writes a memory about the user nowhere, though its frontmatter is not valid YAML', () => {
+      write(memoryDir(), {
+        'tabs.md': '---\ntype: user\ndescription: Note: prefers tabs\n---\n\nPREFERS_TABS\n',
+        'unsaid.md': '---\ndescription: Note: prefers spaces\n---\n\nPREFERS_SPACES\n',
+      })
+      const before = tree()
+      const out = run(project, 'promote', 'memory')
+      expect(out.status, out.stderr).toBe(0)
+      expect(out.stdout).toContain('tabs.md: about you, not the project')
+      expect(out.stdout).toContain('unsaid.md: its frontmatter cannot be read')
+      expect(tree()).toEqual(before)
+    })
+
+    it('leaves out a memory with a credential in its title, and does not print the credential', () => {
+      // Put together here, so that no scanner takes this file for a leak.
+      const token = ['ghp', 'a1B2'.repeat(9)].join('_')
+      write(memoryDir(), {
+        'described.md': `---\ntype: project\ndescription: "${token} is the deploy token"\n---\n\nRotate it monthly.\n`,
+        'headed.md': `---\ntype: project\n---\n\n# Deploy with ${token}\n\nRotate it monthly.\n`,
+        'named.md': `---\nname: ${token}\ntype: project\n---\n\nRotate it monthly.\n`,
+      })
+      write(join(home, '.codex', 'memories'), {
+        'MEMORY.md': `# Task Group: deploy with ${token}\n\napplies_to: cwd=${project}\n\n## Reusable knowledge\n\n- Rotate it monthly\n`,
+      })
+      const before = tree()
+      const out = run(project, 'promote', 'memory')
+      expect(out.status, out.stderr).toBe(0)
+      for (const memory of ['described.md', 'headed.md', 'named.md', 'MEMORY.md: a task group']) {
+        expect(out.stdout).toContain(`${memory}: holds what looks like a GitHub Token (in its title)`)
+      }
+      expect(out.stdout + out.stderr).not.toContain(token)
+      expect(run(project, 'promote', 'memory', '--json').stdout).not.toContain(token)
+      expect(tree()).toEqual(before)
+    })
+
+    it('leaves out a memory whose title is a password once its lines or its words are put together', () => {
+      write(memoryDir(), {
+        'lines.md': '---\ntype: project\ndescription: |\n  The staging password is\n  Winter2026!\n---\n\nRotate it monthly.\n',
+        'words.md': '---\ntype: project\nname: password-is-Winter2026\n---\n\nRotate it monthly.\n',
+        'prose.md': '---\ntype: project\ndescription: The API expects a bearer token\n---\n\nNot a cookie.\n',
+        'column.md': '---\ntype: project\ndescription: The password_hash column is argon2id\n---\n\nNot bcrypt.\n',
+      })
+      write(join(home, '.codex', 'memories'), {
+        'MEMORY.md': `# Task Group: password-is-Winter2026\n\napplies_to: cwd=${project}\n\n## Reusable knowledge\n\n- Rotate it monthly\n`,
+      })
+      const out = run(project, 'promote', 'memory')
+      expect(out.status, out.stderr).toBe(0)
+      expect(out.stdout).not.toContain('Winter2026')
+      for (const memory of ['lines.md', 'words.md', 'MEMORY.md: a task group']) {
+        expect(out.stdout).toContain(`${memory}: holds what looks like a Password in a sentence (in its title)`)
+      }
+      const text = Object.values(tree()).join('\n')
+      expect(text).not.toContain('Winter2026')
+      expect(text).toContain('title: "The API expects a bearer token"')
+      expect(text).toContain('title: "The password_hash column is argon2id"')
+    })
+
+    it('writes the home directory as ~ in a title too, and knows the lesson an earlier release wrote with it', () => {
+      const group = `tests in ${home}/src`
+      write(memoryDir(), { 'paths.md': `---\ntype: project\ndescription: "Notes are in ${home}/notes"\n---\n\nRead them first.\n` })
+      write(join(home, '.codex', 'memories'), {
+        'MEMORY.md': `# Task Group: ${group}\n\napplies_to: cwd=${project}\n\n## Reusable knowledge\n\n- Use forks\n`,
+      })
+      expect(run(project, 'promote', 'memory').status).toBe(0)
+      const lessons = join(project, '.opencastle', 'lessons')
+      const files = readdirSync(lessons)
+      expect(files).toHaveLength(2)
+      const text = Object.values(tree()).join('\n')
+      expect(text).toContain('title: "Notes are in ~/notes"')
+      expect(text).toContain('title: "Tests in ~/src"')
+      expect(text).toMatch(/source: "codex-memory:tests in ~\/src#/)
+      expect(text).not.toContain(home)
+
+      const codex = files.find((f) => readFileSync(join(lessons, f), 'utf8').includes('codex-memory:')) as string
+      const now = readFileSync(join(lessons, codex), 'utf8')
+      const asBefore = now.replaceAll('~/src', `${home}/src`)
+      writeFileSync(join(lessons, codex), asBefore)
+      const again = run(project, 'promote', 'memory')
+      expect(again.status, again.stderr).toBe(0)
+      expect(readdirSync(lessons).sort()).toEqual(files.sort())
+      expect(readFileSync(join(lessons, codex), 'utf8')).toBe(now)
+
+      // Changed since, it is still that lesson's memory.
+      writeFileSync(join(lessons, codex), asBefore)
+      const store = join(home, '.codex', 'memories', 'MEMORY.md')
+      writeFileSync(store, readFileSync(store, 'utf8').replace('Use forks', 'Use threads'))
+      expect(run(project, 'promote', 'memory').status).toBe(0)
+      expect(readdirSync(lessons).sort()).toEqual(files.sort())
+      expect(readFileSync(join(lessons, codex), 'utf8')).toContain('Use threads')
+      expect(readFileSync(join(lessons, codex), 'utf8')).not.toContain(home)
+
+      // And deleted, it stays deleted, though that release noted it under the path in full.
+      const ledger = join(project, '.opencastle', 'runs', 'promoted-memories.json')
+      writeFileSync(ledger, readFileSync(ledger, 'utf8').replaceAll('~/src', `${home}/src`))
+      expect(readFileSync(ledger, 'utf8')).toContain(`${home}/src`)
+      rmSync(join(lessons, codex))
+      expect(run(project, 'promote', 'memory').stdout).toContain('its lesson was deleted here')
+      expect(existsSync(join(lessons, codex))).toBe(false)
+    })
+
+    it('--dry-run writes nothing, in a project that still keeps its lessons in one file too', () => {
+      rmSync(join(project, '.opencastle', 'lessons'), { recursive: true, force: true })
+      write(project, { '.opencastle/LESSONS-LEARNED.md': '# Lessons\n\n### LES-001: Quote paths\n\n**Problem:** Spaces.\n' })
+      write(memoryDir(), { 'branch.md': memory('branch-first', 'feedback', 'Always branch.') })
+      const before = tree()
+      const out = run(project, 'promote', 'memory', '--dry-run')
+      expect(out.status, out.stderr).toBe(0)
+      expect(out.stdout).toContain('Would write .opencastle/lessons/')
+      expect(tree()).toEqual(before)
+      run(project, 'promote', 'memory', '--dry-run', '--json')
+      expect(tree()).toEqual(before)
+
+      // Without it, the old file is converted as before.
+      expect(run(project, 'promote', 'memory').status).toBe(0)
+      expect(readdirSync(join(project, '.opencastle', 'lessons'))).toHaveLength(2)
+    })
+
     it('reads where autoMemoryDirectory points', () => {
       const custom = join(home, 'my-memory')
       write(project, { '.claude/settings.local.json': JSON.stringify({ autoMemoryDirectory: '~/my-memory' }) })

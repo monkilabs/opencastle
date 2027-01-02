@@ -1,6 +1,6 @@
 import { isAbsolute, resolve, relative, join, dirname } from 'node:path'
-import { existsSync, rmSync } from 'node:fs'
-import { readFile, mkdir, writeFile, unlink, copyFile, readdir, rm } from 'node:fs/promises'
+import { existsSync, lstatSync, rmSync } from 'node:fs'
+import { readFile, mkdir, writeFile, unlink, copyFile, readdir, rmdir } from 'node:fs/promises'
 import { readManifest, writeManifest, manifestMeaning, notSetUpHere } from './manifest.js'
 import { multiselect, confirm, closePrompts, stdinIsExhausted, c } from './prompt.js'
 import { isLegacyStack, migrateStackConfig, IDE_LABELS } from './types.js'
@@ -15,6 +15,7 @@ import {
 import { rebuildMcpConfig, getMcpConfigRelPath, retireLegacyMcpConfig, LEGACY_MCP_CONFIGS } from './mcp.js'
 import { updateGitignore, LOCAL_DIRS } from './gitignore.js'
 import { resolveManagedPaths, REQUIRED_CUSTOMIZATIONS } from './managed-paths.js'
+import { offLimits } from './drop-targets.js'
 import { detectRepoInfo, mergeStackIntoRepoInfo, buildDetectedToolsSet } from './detect.js'
 import type { CliContext, IdeChoice, TechTool, TeamTool, StackConfig } from './types.js'
 import { UnreadableConfigError } from './types.js'
@@ -155,13 +156,6 @@ export default async function update({
   }
 
   const projectRoot = process.cwd()
-
-  // Deliberately after the dry-run flag is known: this writes and deletes, and
-  // `--dry-run` closes by printing "No files were written". It ran first, so
-  // that promise was false on exactly the installs the migration exists for.
-  const isDryRun = args.includes('--dry-run') || args.includes('--dryRun')
-  if (!isDryRun) await migrateCustomizationsDir(projectRoot)
-
   const manifest = await readManifest(projectRoot)
   if (!manifest) {
     console.error(
@@ -221,6 +215,13 @@ export default async function update({
       console.log(`  ${c.yellow('!')} Downgrading this project from OpenCastle ${manifest.version} to ${pkg.version}, as asked.`)
     }
   }
+
+  // It moves files, so it comes after the refusals above: in a folder that
+  // OpenCastle was never set up in, it emptied `.claude/customizations/` and
+  // only then said so. `--dry-run` promises that no file was written. And it
+  // comes before the team's sources are read, which it moves to `.opencastle/`.
+  const isDryRun = args.includes('--dry-run') || args.includes('--dryRun')
+  if (!isDryRun) await migrateCustomizationsDir(projectRoot)
 
   // Agent files kept as the team's below: the compile writes each under its
   // `.agent.md` name, so the sweep removes the original, already copied.
@@ -1092,17 +1093,48 @@ export default async function update({
   closePrompts()
 }
 
-async function copyDirMigrate(srcDir: string, destDir: string): Promise<void> {
-  await mkdir(destDir, { recursive: true })
-  for (const entry of await readdir(srcDir, { withFileTypes: true })) {
-    const srcPath = resolve(srcDir, entry.name)
-    const destPath = resolve(destDir, entry.name)
-    if (entry.isDirectory()) {
-      await copyDirMigrate(srcPath, destPath)
-    } else if (!existsSync(destPath)) {
-      await copyFile(srcPath, destPath)
+/** Where releases before `.opencastle/` kept a project's own files, by assistant. */
+const OLD_CUSTOMIZATIONS = ['.github/customizations', '.cursor/rules/customizations', '.claude/customizations', '.opencode/customizations']
+
+/**
+ * Move the files under `from` to `to`, and remove the folders that empties.
+ *
+ * A file goes only once `to` holds its content: copied there, or there already
+ * byte for byte. Anything else stays where it is and is returned, as it may be
+ * the only copy of what somebody wrote: a file whose place another one has
+ * taken, or a folder where `to` has a file. So does anything that is a link on
+ * either side, as the two may be one file, which would be found to be there
+ * already and then deleted. File by file, not folder by folder, so that the next
+ * sync finds only what stayed, and does not bring back a file the user has since
+ * deleted from `to`.
+ */
+async function moveFiles(from: string, to: string): Promise<{ moved: number; left: string[] }> {
+  let moved = 0
+  const left: string[] = []
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const source = resolve(from, entry.name)
+    const target = resolve(to, entry.name)
+    const there = lstatSync(target, { throwIfNoEntry: false })
+    if (entry.isDirectory() && (!there || there.isDirectory())) {
+      const inner = await moveFiles(source, target)
+      moved += inner.moved
+      left.push(...inner.left)
+      continue
     }
+    const same = entry.isFile() && there?.isFile() && (await readFile(source)).equals(await readFile(target))
+    if (!entry.isFile() || (there && !same)) {
+      left.push(source)
+      continue
+    }
+    if (!there) {
+      await mkdir(to, { recursive: true })
+      await copyFile(source, target)
+    }
+    await unlink(source)
+    moved++
   }
+  if (left.length === 0) await rmdir(from)
+  return { moved, left }
 }
 
 async function migrateCustomizationsDir(projectRoot: string): Promise<void> {
@@ -1119,35 +1151,29 @@ async function migrateCustomizationsDir(projectRoot: string): Promise<void> {
     console.log(`  ${c.green('✓')} Migrated manifest to .opencastle/manifest.json`)
   }
 
-  // Old customizations directory locations per IDE
-  const oldCustDirs = [
-    resolve(projectRoot, '.github', 'customizations'),
-    resolve(projectRoot, '.cursor', 'rules', 'customizations'),
-    resolve(projectRoot, '.claude', 'customizations'),
-    resolve(projectRoot, '.opencode', 'customizations'),
-  ]
-
-  // Copy from every old location, not just the first. The loop below deletes
-  // all four, so stopping at the first meant an empty `.github/customizations/`
-  // could shadow a populated `.claude/customizations/` — whose contents were
-  // then deleted having been copied nowhere. `copyDirMigrate` does not
-  // overwrite, so the earlier directory still wins where they overlap.
-  let migrated = false
-  for (const oldDir of oldCustDirs) {
-    if (!existsSync(oldDir)) continue
-    await copyDirMigrate(oldDir, newOpencastleDir)
-    migrated = true
-  }
-  if (migrated) console.log(`  ${c.green('✓')} Migrated customizations to .opencastle/`)
-
-  // Remove all old customizations directories
-  for (const oldDir of oldCustDirs) {
-    if (existsSync(oldDir)) {
-      await rm(oldDir, { recursive: true })
+  // From every old location, not just the first: an empty `.github/customizations/`
+  // must not shadow a populated `.claude/customizations/`. Where two hold a file
+  // of one name, the earlier location's is moved and the other's stays.
+  let moved = 0
+  const left: string[] = []
+  for (const rel of OLD_CUSTOMIZATIONS) {
+    if (!existsSync(resolve(projectRoot, rel))) continue
+    const link = offLimits(projectRoot, rel, true) ?? offLimits(projectRoot, '.opencastle', true)
+    if (link) {
+      console.log(`  ${c.yellow('!')} Did not move ${rel}/ to .opencastle/: one of them ${link}`)
+      continue
     }
+    const result = await moveFiles(resolve(projectRoot, rel), newOpencastleDir)
+    moved += result.moved
+    left.push(...result.left)
+  }
+  if (moved > 0) console.log(`  ${c.green('✓')} Migrated customizations to .opencastle/`)
+  if (left.length > 0) {
+    console.log(`  ${c.yellow('!')} Not moved to .opencastle/, which has something else of that name, or a link is in the way:`)
+    for (const path of left) console.log(`      ${relative(projectRoot, path)}`)
+    console.log(`     ${c.dim('Copy what you need from them into .opencastle/, then delete them.')}`)
   }
 }
-
 
 function sameSet(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) return false

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { LESSONS_DIR } from './lessons.js'
+import { memoryKey } from './memory-sources.js'
 
 /**
  * Lessons somebody deleted, so that the memory they came from is not made into
@@ -35,7 +36,9 @@ export interface TurnedDown {
 export function turnedDown(projectRoot: string): TurnedDown {
   let ledger: Ledger = {}
   try {
-    ledger = JSON.parse(readFileSync(join(projectRoot, LEDGER), 'utf8')) as Ledger
+    const kept = JSON.parse(readFileSync(join(projectRoot, LEDGER), 'utf8')) as Ledger
+    // By today's key: an earlier release wrote a path in one as it was.
+    ledger = Object.fromEntries(Object.entries(kept).map(([memory, was]) => [memoryKey(memory), was]))
   } catch {
     // None yet, or not readable: nothing was turned down.
   }
