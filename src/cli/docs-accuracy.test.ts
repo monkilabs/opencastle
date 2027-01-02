@@ -250,7 +250,7 @@ describe('shipped content instructs only commands that exist', () => {
   // `npm view <name> bin` shows the binary the content calls, or once the skill
   // that calls it says to install it.
   const NPX_PACKAGES = new Set([
-    'opencastle', 'nx', 'playwright', 'cypress', 'jest', 'eslint', 'prisma', 'convex', 'expo',
+    'opencastle', '@monkilabs/sengu', 'nx', 'playwright', 'cypress', 'jest', 'eslint', 'prisma', 'convex', 'expo',
     'create-expo-module', 'react-email', 'source-map-explorer', 'markdown-link-check',
     'license-checker', '@arethetypeswrong/cli', '@sentry/wizard', '@delorenj/mcp-server-trello',
   ])
