@@ -224,6 +224,28 @@ describe.skipIf(!built)('opencastle promote', () => {
       expect(tree()).toEqual(before)
     })
 
+    it('leaves out a memory whose title is a password once its lines or its words are put together', () => {
+      write(memoryDir(), {
+        'lines.md': '---\ntype: project\ndescription: |\n  The staging password is\n  Winter2026!\n---\n\nRotate it monthly.\n',
+        'words.md': '---\ntype: project\nname: password-is-Winter2026\n---\n\nRotate it monthly.\n',
+        'prose.md': '---\ntype: project\ndescription: The API expects a bearer token\n---\n\nNot a cookie.\n',
+        'column.md': '---\ntype: project\ndescription: The password_hash column is argon2id\n---\n\nNot bcrypt.\n',
+      })
+      write(join(home, '.codex', 'memories'), {
+        'MEMORY.md': `# Task Group: password-is-Winter2026\n\napplies_to: cwd=${project}\n\n## Reusable knowledge\n\n- Rotate it monthly\n`,
+      })
+      const out = run(project, 'promote', 'memory')
+      expect(out.status, out.stderr).toBe(0)
+      expect(out.stdout).not.toContain('Winter2026')
+      for (const memory of ['lines.md', 'words.md', 'MEMORY.md: a task group']) {
+        expect(out.stdout).toContain(`${memory}: holds what looks like a Password in a sentence (in its title)`)
+      }
+      const text = Object.values(tree()).join('\n')
+      expect(text).not.toContain('Winter2026')
+      expect(text).toContain('title: "The API expects a bearer token"')
+      expect(text).toContain('title: "The password_hash column is argon2id"')
+    })
+
     it('writes the home directory as ~ in a title too, and knows the lesson an earlier release wrote with it', () => {
       const group = `tests in ${home}/src`
       write(memoryDir(), { 'paths.md': `---\ntype: project\ndescription: "Notes are in ${home}/notes"\n---\n\nRead them first.\n` })

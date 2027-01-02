@@ -37,6 +37,22 @@ describe('a credential in a text', () => {
   ])('is found in a sentence: %s', (text) => expect(found(text)).toBe('Password in a sentence'))
 
   it.each([
+    ['Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig'],
+    ['curl -H "Authorization: Bearer a1b2c3d4"'],
+    ['use bearer abcdefghijklmnopqrstuvwx== for staging'],
+    ['curl -H "Authorization: Bearer 3|kJ8sQ2mV7xR4tB9nL6pW1yC5dF0gH3aZ"'],
+    ['the bearer acme:kJsQmVxRtBnLpWyCdFgHaZ works too'],
+    ['bearer token:kJsQmVxRtBnL'],
+    ['Authorization: Bearer supersecret'],
+    ['the staging bearer AbCdEfGhIjKl'],
+    ['the staging bearer s3cr3t'],
+  ])('is found after the word bearer: %s', (text) => expect(found(text)).toBe('Bearer Token'))
+
+  it.each([
+    ['The API expects a bearer token, not a cookie.'],
+    ['Bearer authentication is off on staging'],
+    ['Bearer: token-based, with JWTs. Send a bearer JWT. Or a bearer token: either works'],
+    ['Send `Authorization: Bearer <token>` or Bearer ${API_TOKEN}'],
     ['The password is required, and the PIN is optional.'],
     ['A password is at least 12 characters long.'],
     ['Connect with postgres://app:${DB_PASSWORD}@db.internal/shop'],

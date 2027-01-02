@@ -156,26 +156,42 @@ function withoutHome(text: string): string {
   return text.split(home()).join('~').trim()
 }
 
+/** A name with its words apart: `use-tabs_here` as `use tabs here`. */
+function spaced(name: string): string {
+  return name.replace(/[-_]+/g, ' ')
+}
+
+/**
+ * A name as the scan for credentials has to see it: as it is, since a key
+ * without its underscore is one the scan does not know, and with its words
+ * apart, since `password-is-…` only then reads as a password.
+ */
+function bothWays(name: string): string {
+  return `${name}\n${spaced(name)}`
+}
+
 /**
  * A memory's title and text, ready to be a lesson: paths on its author's
  * machine written as ~, and nothing that looks like a credential. The title
  * counts as much as the text: it is committed too, in the lesson, the index and
- * every assistant's rules. It is scanned as the memory has it, since a capital
- * first letter is enough to hide a key from the patterns.
+ * every assistant's rules. It is scanned on one line, as it will be written, and
+ * before its first letter is a capital, which is enough to hide a key. Where it
+ * is made from a name, `scanned` is what to scan in its place.
  */
 function prepare(
   label: string,
   title: string,
   body: string,
   skipped: Array<[string, string]>,
+  scanned?: string,
 ): { title: string; body: string } | null {
   if (!body.trim()) {
     skipped.push([label, 'empty'])
     return null
   }
-  const shared = { title: withoutHome(title), body: withoutHome(body) }
+  const shared = { title: withoutHome(title).replace(/[\r\n]+/g, ' '), body: withoutHome(body) }
   for (const part of ['title', 'body'] as const) {
-    const { clean, findings } = scanForSecrets(shared[part], label)
+    const { clean, findings } = scanForSecrets(part === 'title' ? (scanned ?? shared.title) : shared.body, label)
     if (clean) continue
     const where = part === 'title' ? 'in its title' : `line ${findings[0].line}`
     skipped.push([label, `holds what looks like a ${findings[0].pattern} (${where})`])
@@ -255,14 +271,37 @@ function fieldsOf(frontmatter: string): Record<string, unknown> | null {
   }
 }
 
+/** Of the types found, one that keeps the memory back before one that shares it. */
+function strictest(types: string[]): string | undefined {
+  return types.find((t) => !TEAM_TYPES.includes(t)) ?? types[0]
+}
+
 /**
- * The type a line of the frontmatter gives, where its fields give none. A line
- * of a long description can look like a type, so one that keeps the memory back
- * wins over one that shares it.
+ * The type the fields give: their own, or one under `metadata`, a field there
+ * or in a list. Without any, a line that says `type: user` still counts, as it
+ * may only be indented wrong. Another line does not: `Type: application/json`
+ * in a description says nothing about the memory.
+ */
+function typeOf(fields: Record<string, unknown>, frontmatter: string): string | undefined {
+  const { metadata } = fields
+  const types = [fields, ...(Array.isArray(metadata) ? (metadata as unknown[]) : [metadata])]
+    .flatMap((level) => (level && typeof level === 'object' ? Object.entries(level) : []))
+    .filter(([key]) => key.toLowerCase() === 'type')
+    .map(([, value]) => named(value))
+    .filter((type) => type !== undefined)
+  return strictest(types) ?? (/^[ \t-]*type:[ \t]*user[ \t]*$/im.test(frontmatter) ? 'user' : undefined)
+}
+
+/**
+ * The type a line gives, in frontmatter whose fields cannot be read. One inside
+ * a line, as in `metadata: {type: user}`, can keep the memory back but not
+ * share it: a description can hold such words too.
  */
 function typeByLine(frontmatter: string): string | undefined {
-  const types = [...frontmatter.matchAll(/^[\s-]*["']?type["']?[ \t]*:[ \t]*["']?(.*?)["']?[ \t]*$/gim)].map((l) => l[1]).filter(Boolean)
-  return types.find((t) => !TEAM_TYPES.includes(t)) ?? types[0]
+  const found = (pattern: RegExp): string[] => [...frontmatter.matchAll(pattern)].map((l) => l[1].trim()).filter(Boolean)
+  const own = found(/^[ \t-]*["']?type["']?[ \t]*:[ \t]*["']?(.*?)["']?[ \t]*$/gim)
+  const inside = found(/[{,][ \t]*["']?type["']?[ \t]*:[ \t]*["']?([^"',{}\r\n]*)/gim)
+  return strictest([...own, ...inside.filter((t) => !TEAM_TYPES.includes(t))])
 }
 
 /** Markdown memory files, with or without frontmatter; MEMORY.md is an index. */
@@ -282,7 +321,7 @@ function readMemoryFiles(dir: string, only?: string): MemoryFile[] {
     // lesson of the wrong one.
     const meta = fields ?? { repository: /^\s*repository:\s*["']?(.*?)["']?\s*$/m.exec(m![1])?.[1] }
     const nested = meta.metadata && typeof meta.metadata === 'object' ? (meta.metadata as Record<string, unknown>) : {}
-    const type = named(meta.type) ?? named(nested.type) ?? typeByLine(m?.[1] ?? '')
+    const type = fields ? typeOf(fields, m?.[1] ?? '') : typeByLine(m![1])
     // Dashes that open no frontmatter this can read may still be meant as some.
     const unreadable = m ? !fields && !type : text.startsWith('---')
     out.push({
@@ -318,10 +357,9 @@ function fromMemoryFiles(dir: string, prefix: string, skipped: Array<[string, st
     const heading = /^#\s+(.+)\r?\n?/.exec(memory.body)
     const title = memory.description ?? heading?.[1]
     const raw = !memory.description && heading ? memory.body.slice(heading[0].length) : memory.body
-    const shared = prepare(memory.file, title ?? memory.name, raw, skipped)
+    const name = withoutHome(memory.name)
+    const shared = title === undefined ? prepare(memory.file, spaced(name), raw, skipped, bothWays(name)) : prepare(memory.file, title, raw, skipped)
     if (shared === null) continue
-    // Only now: a key with its underscore gone is one the scan does not know.
-    if (title === undefined) shared.title = shared.title.replace(/[-_]+/g, ' ')
     out.push({
       label: memory.file,
       ...shared,
@@ -448,7 +486,7 @@ function readCodexFile(file: string, projectRoot: string): MemorySource {
     const cwd = /cwd=\s*((?:~|[A-Za-z]:[\\/]|\/)[^\s;,)]*)/.exec(appliesTo)?.[1]
     if (!cwd || !within(expandHome(cwd), roots)) continue
     // Messages show the label, so a name that holds a credential is not in it.
-    const label = scanForSecrets(group, 'MEMORY.md').clean ? `MEMORY.md: ${group}` : 'MEMORY.md: a task group'
+    const label = scanForSecrets(bothWays(group), 'MEMORY.md').clean ? `MEMORY.md: ${group}` : 'MEMORY.md: a task group'
     const parts = [
       ['Reusable knowledge', section(block, /^reusable knowledge/i)],
       ['Failures and how to do differently', section(block, /^failures/i)],
@@ -459,7 +497,7 @@ function readCodexFile(file: string, projectRoot: string): MemorySource {
       skipped.push([label, 'no reusable knowledge or failures, only tasks and preferences'])
       continue
     }
-    const shared = prepare(label, group, parts.map(([h, b]) => `## ${h}\n\n${b}`).join('\n\n'), skipped)
+    const shared = prepare(label, group, parts.map(([h, b]) => `## ${h}\n\n${b}`).join('\n\n'), skipped, bothWays(group))
     if (shared === null) continue
     candidates.push({ label, ...shared, source: `codex-memory:${group}#${digest(shared.body)}` })
   }

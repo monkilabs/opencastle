@@ -20,6 +20,11 @@ interface SecretPatternEntry {
   pattern: RegExp
 }
 
+/** A character of a bearer token. Some have an id in front: `3|<token>`, `acme:<token>`. */
+const BEARER = '[A-Za-z0-9\\-._~+/|:%]'
+/** A word, or two with a hyphen, and no more: "token", "JWTs", "token-based". */
+const WORD = `(?:[A-Za-z][a-z]{0,14}(?:-[a-z]{1,15})?|[A-Z]{2,5}s?)[.:]*(?!${BEARER}|=)`
+
 const SECRET_PATTERNS: SecretPatternEntry[] = [
   { name: 'AWS Access Key', pattern: /AKIA[0-9A-Z]{16}/i },
   {
@@ -31,7 +36,11 @@ const SECRET_PATTERNS: SecretPatternEntry[] = [
     name: 'Generic API Key',
     pattern: /(?:api[_-]?key|apikey)\s*[=:]\s*['"]?[A-Za-z0-9_-]{20,}/i,
   },
-  { name: 'Bearer Token', pattern: /[Bb]earer\s+[A-Za-z0-9\-._~+/]+=*/ },
+  {
+    // In a header, whatever follows. Elsewhere a word alone is prose ("the API expects a bearer token").
+    name: 'Bearer Token',
+    pattern: new RegExp(`[Aa]uthorization["']?\\s*[:=]\\s*["']?[Bb]earer\\s+${BEARER}|[Bb]earer\\s+(?!${WORD})${BEARER}`),
+  },
   { name: 'Private Key', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
   {
     // Any URL with a password in it, whatever its scheme. A placeholder is none: ${DB_PASSWORD}, <password>, ***.

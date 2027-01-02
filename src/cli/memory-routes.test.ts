@@ -205,14 +205,14 @@ describe('which repository a memory goes to', () => {
     it('keeps back one whose type it cannot find', () => {
       expect(withMeta('description: Note: prefers tabs')).toBe(unreadable)
       expect(withMeta('description: Note: prefers tabs\ntype:')).toBe(unreadable)
-      expect(withMeta('description: Note: prefers tabs\nmetadata: {type: user}')).toBe(unreadable)
       // YAML, and no field in it.
+      expect(withMeta('description: Of him: prefers tabs, type: feedback')).toBe(unreadable)
       expect(withMeta('prefers tabs')).toBe(unreadable)
       expect(withMeta('- prefers tabs')).toBe(unreadable)
     })
 
     it('keeps back one that says it is the user’s in YAML that gives it no type', () => {
-      for (const meta of ['type:user', 'name:tabs\ntype:user', '- type: user', 'Type: user', 'metadata:\n  - type: user', '"type": user\ndescription: Note: a\n  type: project']) {
+      for (const meta of ['type:user', 'name:tabs\ntype:user', '- type: user', 'Type: user', 'metadata:\n  - type: user', 'metadata: [{type: user}]', 'type: project\nmetadata: {type: user}', 'description: |\n  Prefers tabs.\n  type: user', 'description: Note: prefers tabs\nmetadata: {type: user}', '"type": user\ndescription: Note: a\n  type: project', 'metadata: {type: user}\ndescription: Note: a\n  type: project']) {
         expect(withMeta(meta), meta).toBe('about you, not the project')
       }
     })
@@ -241,6 +241,9 @@ describe('which repository a memory goes to', () => {
       expect(withMeta('description: Use tabs')).toBe('shared: Use tabs')
       expect(withMeta('description: Use tabs\ntype:')).toBe('shared: Use tabs')
       expect(withMeta('# nothing set')).toBe('shared: Note')
+      // A type in the text of a field, or of something else, is not the memory's.
+      expect(withMeta('description: |\n  Errors are JSON.\n  Type: application/problem+json')).toBe('shared: Errors are JSON. Type: application/problem+json')
+      expect(withMeta('description: Use tabs\napi:\n  type: rest')).toBe('shared: Use tabs')
       expect(outcome('# Use tabs\n\nNot spaces.\n')).toBe('shared: Use tabs')
     })
   })
