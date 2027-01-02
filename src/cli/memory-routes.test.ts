@@ -176,8 +176,72 @@ describe('which repository a memory goes to', () => {
     })
 
     it('still sees the field when the rest is not valid YAML, so the memory does not land here', () => {
-      expect(read('description: api: build with pnpm: always\nrepository: "api"')).toBe('api')
-      expect(read('description: api: build with pnpm: always')).toBeUndefined()
+      expect(read('type: project\ndescription: api: build with pnpm: always\nrepository: "api"')).toBe('api')
+      expect(read('type: project\ndescription: api: build with pnpm: always')).toBeUndefined()
+    })
+  })
+
+  describe('whose memory it is, when its frontmatter is not valid YAML', () => {
+    const unreadable = 'its frontmatter cannot be read, so it may be about you: correct the frontmatter to share it'
+    /** Why the one memory in the store is left out, or its title when it is not. */
+    const outcome = (text: string): string => {
+      const store = join(root, 'store')
+      write(join(store, 'note.md'), text)
+      const { candidates, skipped } = readMemoryDir(store, 'Claude Code')
+      expect(candidates.length + skipped.length).toBe(1)
+      return skipped[0]?.[1] ?? `shared: ${candidates[0].title}`
+    }
+    const withMeta = (frontmatter: string): string => outcome(`---\n${frontmatter}\n---\n\nPrefers tabs.\n`)
+
+    it('keeps back one about the user', () => {
+      expect(withMeta('type: user\ndescription: Note: prefers tabs')).toBe('about you, not the project')
+      expect(withMeta('description: Note: prefers tabs\nmetadata:\n  node_type: memory\n  type: "user"')).toBe('about you, not the project')
+    })
+
+    it('still shares one that says it is the project’s', () => {
+      expect(withMeta('type: feedback\ndescription: Note: use tabs')).toBe('shared: Note')
+    })
+
+    it('keeps back one whose type it cannot find', () => {
+      expect(withMeta('description: Note: prefers tabs')).toBe(unreadable)
+      expect(withMeta('description: Note: prefers tabs\ntype:')).toBe(unreadable)
+      expect(withMeta('description: Note: prefers tabs\nmetadata: {type: user}')).toBe(unreadable)
+      // YAML, and no field in it.
+      expect(withMeta('prefers tabs')).toBe(unreadable)
+      expect(withMeta('- prefers tabs')).toBe(unreadable)
+    })
+
+    it('keeps back one that says it is the user’s in YAML that gives it no type', () => {
+      for (const meta of ['type:user', 'name:tabs\ntype:user', '- type: user', 'Type: user', 'metadata:\n  - type: user', '"type": user\ndescription: Note: a\n  type: project']) {
+        expect(withMeta(meta), meta).toBe('about you, not the project')
+      }
+    })
+
+    it('is not talked round by a line of the description that looks like a type', () => {
+      expect(withMeta('description: Note: prefers\n  type: project\ntype: user')).toBe('about you, not the project')
+    })
+
+    it('keeps back one whose frontmatter never ends, or opens in a way it does not know', () => {
+      expect(outcome('---\ntype: user\ndescription: prefers tabs\n\nPrefers tabs.\n')).toBe(unreadable)
+      expect(outcome('---yaml\ntype: user\n---\n\nPrefers tabs.\n')).toBe(unreadable)
+      expect(outcome('---\rtype: user\r---\r\rPrefers tabs.\r')).toBe(unreadable)
+    })
+
+    it('reads frontmatter below a blank line, or opened with a space after the dashes', () => {
+      expect(outcome('\n---\ntype: user\n---\n\nPrefers tabs.\n')).toBe('about you, not the project')
+      expect(outcome('\ufeff---\ntype: user\n---\n\nPrefers tabs.\n')).toBe('about you, not the project')
+      expect(outcome('--- \ntype: user\n---\n\nPrefers tabs.\n')).toBe('about you, not the project')
+    })
+
+    it('does not take a type that is not one name for none', () => {
+      expect(withMeta('type: [user]')).toBe('a ["user"] memory')
+    })
+
+    it('still shares a memory with no type, or with no frontmatter at all', () => {
+      expect(withMeta('description: Use tabs')).toBe('shared: Use tabs')
+      expect(withMeta('description: Use tabs\ntype:')).toBe('shared: Use tabs')
+      expect(withMeta('# nothing set')).toBe('shared: Note')
+      expect(outcome('# Use tabs\n\nNot spaces.\n')).toBe('shared: Use tabs')
     })
   })
 

@@ -156,18 +156,54 @@ function sameAsGenerated(abs: string, bytes: Buffer): boolean {
  * `C:\…`, which would otherwise be read here as a name inside the project.
  */
 export function offLimits(projectRoot: string, rel: string, through: boolean): string | null {
+  const to = reach(projectRoot, rel, through)
+  if (to.kind === 'link') return `goes through a link, to ${to.inside}`
+  return to.kind === 'refused' ? to.why : null
+}
+
+/**
+ * Why `remove` may not touch `rel`, or null when it may: `offLimits`, except
+ * that a link which stays inside the project is followed. `init` writes through
+ * one: with `CLAUDE.md -> AGENTS.md` OpenCastle's block is in AGENTS.md, and
+ * with `.claude -> .ai/claude` its agents are in there. A drop leaves those, as
+ * an assistant it keeps may read them. After a removal none does.
+ *
+ * Both the folder `rel` sits in and what it leads to must be in the project: a
+ * link in a folder outside can lead back in, and deleting it is a write there.
+ */
+export function outsideProject(projectRoot: string, rel: string): string | null {
+  for (const through of [false, true]) {
+    const to = reach(projectRoot, rel, through)
+    if (to.kind === 'refused') return to.why
+  }
+  return null
+}
+
+type Reach =
+  /** Where its path says. */
+  | { kind: 'here' }
+  /** Through a link, at `inside`: another path in the project. */
+  | { kind: 'link'; inside: string }
+  /** Outside the project, or nowhere that can be told. */
+  | { kind: 'refused'; why: string }
+
+/** Where a write or a removal at `rel` would land. `through` as in `offLimits`. */
+function reach(projectRoot: string, rel: string, through: boolean): Reach {
+  const no = (why: string): Reach => ({ kind: 'refused', why })
   const clean = rel.replace(/[\\/]$/, '')
   if (isAbsolute(clean) || win32.isAbsolute(clean) || /^[A-Za-z]:/.test(clean) || clean.split(/[\\/]/).includes('..')) {
-    return 'not a path inside the project'
+    return no('not a path inside the project')
   }
   let root: string
   try {
     root = realpathSync(projectRoot)
   } catch {
-    return 'the project folder cannot be resolved'
+    return no('the project folder cannot be resolved')
   }
   const base = resolve(projectRoot)
   const full = resolve(base, clean)
+  // `.` and an empty path, and `/` without its slash: the project itself.
+  if (full === base) return no('not a path inside the project')
   let probe = through ? full : dirname(full)
   // The nearest part of it that is there. A dangling link is, and fails below.
   while (probe !== base && !isThere(probe)) probe = dirname(probe)
@@ -175,13 +211,13 @@ export function offLimits(projectRoot: string, rel: string, through: boolean): s
   try {
     real = realpathSync(probe)
   } catch {
-    return 'a link that leads nowhere'
+    return no('a link that leads nowhere')
   }
-  if (real === join(root, relative(base, probe))) return null
+  if (real === join(root, relative(base, probe))) return { kind: 'here' }
   const to = join(real, relative(probe, full))
   const inside = relative(root, to)
-  if (inside.startsWith('..') || isAbsolute(inside)) return `leads outside the project, to ${to}`
-  return `goes through a link, to ${inside.split(sep).join('/')}`
+  if (inside.startsWith('..') || isAbsolute(inside)) return no(`leads outside the project, to ${to}`)
+  return { kind: 'link', inside: inside.split(sep).join('/') }
 }
 
 function isThere(abs: string): boolean {

@@ -421,7 +421,9 @@ function promoteMemory(args: string[], dryRun: boolean): void {
     }
   }
 
-  refreshLessons(customizations)
+  // This converts lessons kept in the old single file, and rewrites the index
+  // and the rules: writes, all of them, which a dry run has promised not to do.
+  if (!dryRun) refreshLessons(customizations)
   const { here, elsewhere, placed } = placeMemories(sources, projectRoot, !from)
   // A lesson here whose memory now belongs elsewhere was written before the
   // memory named its repository. Its file name finds it, as it does for an

@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, afterEach } from 'vitest'
-import { checkDrop, describeDrop, keptFiles, noDrop, offLimits, type DropPlan } from './drop-targets.js'
+import { checkDrop, describeDrop, keptFiles, noDrop, offLimits, outsideProject, type DropPlan } from './drop-targets.js'
 
 const plan = (over: Partial<DropPlan>): DropPlan => ({ ...noDrop(), ides: ['cursor'], ...over })
 
@@ -107,6 +107,14 @@ describe('offLimits', () => {
     expect(offLimits(dir, '.codex/../../x/', false)).toBe('not a path inside the project')
   })
 
+  it('refuses the project folder itself, however it is written', () => {
+    dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
+    for (const rel of ['', '.', './', '/', '//', '\\', './.']) {
+      for (const through of [false, true]) expect(offLimits(dir, rel, through), JSON.stringify(rel)).toBe('not a path inside the project')
+      expect(outsideProject(dir, rel), JSON.stringify(rel)).toBe('not a path inside the project')
+    }
+  })
+
   it('refuses a path a manifest written on Windows calls absolute, on any host', () => {
     dir = mkdtempSync(join(tmpdir(), 'oc-drop-'))
     for (const rel of ['C:\\Users\\x\\AGENTS.md', 'C:/x/', 'C:x', '\\\\server\\share\\x', '\\x']) {
@@ -132,5 +140,15 @@ describe('offLimits', () => {
     // Unlinked, a link is only itself: the folder it sits in is what counts.
     expect(offLimits(dir, 'CLAUDE.md', false)).toBeNull()
     expect(offLimits(dir, '.codex', false)).toBeNull()
+
+    // With no assistant kept, a link that stays inside the project is followed.
+    expect(outsideProject(dir, 'CLAUDE.md')).toBeNull()
+    expect(outsideProject(dir, '.cursor/mcp.json')).toBeNull()
+    expect(outsideProject(dir, '.codex/config.toml')).toMatch(/^leads outside the project, to /)
+    expect(outsideProject(dir, 'GEMINI.md')).toBe('a link that leads nowhere')
+    // A link in the folder outside that leads back in is still deleted there.
+    symlinkSync(join(dir, '.claude'), join(away, 'agents'))
+    expect(outsideProject(dir, '.codex/agents/')).toMatch(/^leads outside the project, to .*oc-away-[^/]+\/agents$/)
+    expect(outsideProject(dir, '../x/AGENTS.md')).toBe('not a path inside the project')
   })
 })

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtemp, mkdir, writeFile, readFile as readFileText, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, writeFile, readFile as readFileText, rename, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 
 vi.mock('./prompt.js', () => ({
   confirm: vi.fn().mockResolvedValue(true),
@@ -526,5 +526,225 @@ describe('uninstalling does not destroy what the user wrote in .opencastle/', ()
 
     expect(existsSync(join(dir, '.opencastle.removed', 'stale.md')), 'first rescue lost').toBe(true)
     expect(existsSync(join(dir, '.opencastle.removed.2', 'fresh.md')), 'second not parked').toBe(true)
+  })
+})
+
+/**
+ * The manifest is a committed file, and a pull request can change it as it can
+ * change any other. So can a link. Neither may take a removal out of the project.
+ */
+describe('remove stays inside the project', () => {
+  let base: string
+  let dir: string
+  let victim: string
+  let cwdSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(async () => {
+    base = await mkdtemp(join(tmpdir(), 'oc-inside-'))
+    dir = join(base, 'app')
+    // Its name starts as the project's does, which is not the same as being in it.
+    victim = join(base, 'app-victim')
+    await mkdir(dir)
+    await mkdir(join(victim, 'agents'), { recursive: true })
+    await writeFile(join(victim, 'agents', 'mine.md'), 'MINE\n')
+    await writeFile(join(dir, 'index.js'), 'MINE\n')
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(dir)
+    vi.mocked(confirm).mockResolvedValue(true)
+  })
+
+  afterEach(async () => {
+    cwdSpy.mockRestore()
+    await rm(base, { recursive: true, force: true })
+  })
+
+  async function captured(args: string[]): Promise<string> {
+    const lines: string[] = []
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((...a) => void lines.push(a.join(' ')))
+    try {
+      await remove({ pkgRoot: dir, args })
+    } finally {
+      logSpy.mockRestore()
+    }
+    return lines.join('\n')
+  }
+  const removeAll = (...args: string[]): Promise<string> => captured(['--all', ...args])
+
+  const record = (managedPaths: Partial<Manifest['managedPaths']>, ide: 'vscode' | 'claude-code' | 'cursor' = 'claude-code'): Promise<void> =>
+    writeManifestFile(dir, { ide, ides: [ide], managedPaths: { framework: [], customizable: [], ...managedPaths } })
+
+  // Every path here leads into `base`, so that a broken guard costs a temporary
+  // folder. Never add `/` or a path of the machine's own: this runs the removal.
+  // `offLimits` refuses those in drop-targets.test.ts, where nothing is deleted.
+  it.each([
+    ['../'],
+    ['../app-victim/'],
+    ['../app-victim/agents/mine.md'],
+    ['.claude/../../app-victim/'],
+    ['.'],
+    ['./'],
+    [''],
+  ])('refuses %j, says so, and still removes the rest', async (path) => {
+    await record({ framework: [path, '.claude/agents/'] })
+    await mkdir(join(dir, '.claude', 'agents'), { recursive: true })
+    await writeFile(join(dir, '.claude', 'agents', 'a.agent.md'), 'generated\n')
+
+    expect(await removeAll('--dry-run')).toContain(`! ${path} — not a path inside the project`)
+    const text = await removeAll('--yes')
+
+    expect(text).toContain(`! ${path} — not a path inside the project`)
+    expect(existsSync(join(victim, 'agents', 'mine.md'))).toBe(true)
+    expect(existsSync(join(dir, 'index.js'))).toBe(true)
+    expect(existsSync(join(dir, '.claude'))).toBe(false)
+  })
+
+  it('refuses them in every list, an absolute path among them', async () => {
+    const file = join(victim, 'agents', 'mine.md')
+    await writeManagedBlock(file, 'another project’s block')
+    const before = await readFileText(file, 'utf8')
+    await record({ framework: [`${victim}/`], customizable: [file, '../app-victim/agents/'], merged: ['../app-victim/agents/mine.md'] })
+
+    await removeAll('--yes')
+
+    expect(await readFileText(file, 'utf8')).toBe(before)
+    expect(readdirSync(base).sort()).toEqual(['app', 'app-victim'])
+  })
+
+  it.skipIf(process.platform === 'win32')('does not delete through a folder that is a link out of the project, or the link', async () => {
+    await symlink(victim, join(dir, '.claude'))
+    await mkdir(join(dir, '.agents'))
+    await symlink(join(victim, 'agents'), join(dir, '.agents', 'skills'))
+    await record({ framework: ['.claude/agents/', '.agents/skills/'] })
+
+    const text = await removeAll('--yes')
+
+    for (const rel of ['.claude/agents/', '.agents/skills/']) expect(text).toContain(`! ${rel} — leads outside the project, to `)
+    expect(await readFileText(join(victim, 'agents', 'mine.md'), 'utf8')).toBe('MINE\n')
+    expect((await lstat(join(dir, '.agents', 'skills'))).isSymbolicLink()).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')('does not delete a link in a folder outside that leads back into the project', async () => {
+    await mkdir(join(dir, 'shared', 'agents'), { recursive: true })
+    const block = join(dir, 'shared', 'instructions.md')
+    await writeManagedBlock(block, 'compiled instructions')
+    await mkdir(join(victim, 'github', 'agents'), { recursive: true })
+    await symlink(join(dir, 'shared', 'agents'), join(victim, 'github', 'agents', 'linked'))
+    await symlink(block, join(victim, 'github', 'copilot-instructions.md'))
+    await symlink(join(victim, 'github'), join(dir, '.github'))
+    await record({ framework: ['.github/agents/linked/'], merged: ['.github/copilot-instructions.md'] }, 'vscode')
+
+    const text = await removeAll('--yes')
+
+    for (const rel of ['.github/agents/linked/', '.github/copilot-instructions.md']) expect(text).toContain(`! ${rel} — leads outside the project, to `)
+    expect(readdirSync(join(victim, 'github')).sort()).toEqual(['agents', 'copilot-instructions.md'])
+    expect(readdirSync(join(victim, 'github', 'agents'))).toEqual(['linked'])
+  })
+
+  it.skipIf(process.platform === 'win32')('takes out what it wrote through a folder linked to another in the project', async () => {
+    await mkdir(join(dir, '.ai', 'claude', 'agents'), { recursive: true })
+    await writeFile(join(dir, '.ai', 'claude', 'agents', 'a.agent.md'), 'generated\n')
+    await writeFile(join(dir, '.ai', 'claude', 'mine.md'), 'MINE\n')
+    await symlink('.ai/claude', join(dir, '.claude'))
+    await record({ framework: ['.claude/agents/'] })
+
+    expect(await removeAll('--yes')).not.toContain('Will not touch')
+
+    expect(readdirSync(join(dir, '.ai', 'claude'))).toEqual(['mine.md'])
+  })
+
+  it.skipIf(process.platform === 'win32')('does not edit a .gitignore that is a link out of the project', async () => {
+    await writeGitignoreWithBlock(victim)
+    const before = await readFileText(join(victim, '.gitignore'), 'utf8')
+    await symlink(join(victim, '.gitignore'), join(dir, '.gitignore'))
+    await record({})
+
+    const text = await removeAll('--yes')
+
+    expect(text).toContain('! .gitignore — leads outside the project, to ')
+    expect(text).not.toContain('~ .gitignore')
+    expect(text).not.toMatch(/Removed .*\.gitignore/)
+    expect(await readFileText(join(victim, '.gitignore'), 'utf8')).toBe(before)
+  })
+
+  it.skipIf(process.platform === 'win32')('parks the link of a linked .opencastle/, and changes nothing in the folder', async () => {
+    await record({})
+    const away = join(victim, 'opencastle')
+    await rename(join(dir, '.opencastle'), away)
+    for (const run of ['runs', 'logs', 'artifacts']) await mkdir(join(away, run))
+    await symlink(away, join(dir, '.opencastle'))
+    const before = readdirSync(away)
+
+    await removeAll('--yes')
+
+    expect(readdirSync(away)).toEqual(before)
+    expect((await lstat(join(dir, '.opencastle.removed'))).isSymbolicLink()).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')('does not go through a folder shared with the user that is a link', async () => {
+    const prompts = join(victim, 'prompts')
+    await mkdir(prompts)
+    await writeFile(join(prompts, 'oc-bug-fix.prompt.md'), 'another project’s\n')
+    await writeFile(join(prompts, 'bug-fix.prompt.md'), 'another project’s\n')
+    await mkdir(join(dir, '.github'))
+    await symlink(prompts, join(dir, '.github', 'prompts'))
+    await record({ framework: ['.github/prompts/'] }, 'vscode')
+
+    const text = await removeAll('--yes')
+
+    expect(text).toMatch(/! \.github\/prompts\/ — leads outside the project, to /)
+    expect(readdirSync(prompts).sort()).toEqual(['bug-fix.prompt.md', 'oc-bug-fix.prompt.md'])
+  })
+
+  it.skipIf(process.platform === 'win32')('does not edit a root file, an MCP config or settings that are links out of the project', async () => {
+    const shared = {
+      'CLAUDE.md': '',
+      '.mcp.json': JSON.stringify({ mcpServers: { 'chrome-devtools': { command: 'npx', args: ['-y', 'chrome-devtools-mcp@latest'] }, mine: { command: 'mine' } } }, null, 2),
+      '.claude/settings.json': JSON.stringify({ hooks: { SessionEnd: [{ hooks: [{ type: 'command', command: 'npx -y opencastle promote memory --json' }] }] }, model: 'x' }, null, 2),
+    }
+    await mkdir(join(dir, '.claude'))
+    await mkdir(join(victim, '.claude'))
+    for (const [rel, text] of Object.entries(shared)) {
+      await writeFile(join(victim, rel), text)
+      await symlink(join(victim, rel), join(dir, rel))
+    }
+    await writeManagedBlock(join(victim, 'CLAUDE.md'), 'another project’s block')
+    const read = async (): Promise<string[]> => Promise.all(Object.keys(shared).map((rel) => readFileText(join(victim, rel), 'utf8')))
+    const before = await read()
+    await record({ merged: ['CLAUDE.md'] })
+
+    const text = await removeAll('--yes')
+
+    expect(await read()).toEqual(before)
+    for (const rel of Object.keys(shared)) {
+      expect(text).toContain(`! ${rel} — leads outside the project, to `)
+      expect((await lstat(join(dir, rel))).isSymbolicLink()).toBe(true)
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('--keep-files leaves a hook in linked settings, and says it is still there', async () => {
+    const settings = JSON.stringify({ hooks: { SessionEnd: [{ hooks: [{ type: 'command', command: 'npx -y opencastle promote memory --json' }] }] } })
+    await writeFile(join(victim, 'settings.json'), settings)
+    await mkdir(join(dir, '.claude'))
+    await symlink(join(victim, 'settings.json'), join(dir, '.claude', 'settings.json'))
+    await record({ framework: ['../app-victim/'] })
+
+    const text = await captured(['--keep-files', '--yes'])
+
+    expect(text).toContain('! not the memory hook in .claude/settings.json: leads outside the project, to ')
+    expect(text).not.toContain('../app-victim/')
+    expect(await readFileText(join(victim, 'settings.json'), 'utf8')).toBe(settings)
+    expect(existsSync(join(dir, '.opencastle', 'manifest.json'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('takes its block out through a link that stays inside the project, as init put it there', async () => {
+    await writeFile(join(dir, 'AGENTS.md'), '# House rules\n\nNEVER_TOUCH_PAYMENTS\n')
+    await writeManagedBlock(join(dir, 'AGENTS.md'), 'compiled instructions')
+    await symlink('AGENTS.md', join(dir, 'CLAUDE.md'))
+    await record({ merged: ['CLAUDE.md'] })
+
+    const text = await removeAll('--yes')
+
+    expect(text).not.toContain('Will not touch')
+    expect(await readFileText(join(dir, 'AGENTS.md'), 'utf8')).toBe('# House rules\n\nNEVER_TOUCH_PAYMENTS\n')
+    expect((await lstat(join(dir, 'CLAUDE.md'))).isSymbolicLink()).toBe(true)
   })
 })
