@@ -168,6 +168,8 @@ const TESTING: DetectionRule[] = [
 
 const SERVICES: DetectionRule[] = [
   { label: 'sentry', files: ['sentry.client.config.ts', 'sentry.client.config.js', 'sentry.server.config.ts', 'sentry.server.config.js', 'sentry.properties', '.sentryclirc'] },
+  // A service rather than a database: what it serves can be an API, and the project's own database is detected by itself.
+  { label: 'sosie', files: ['sosie.yml'] },
 ];
 
 const CICD: DetectionRule[] = [

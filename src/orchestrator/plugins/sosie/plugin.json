@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sosie",
+  "description": "Sosie skill and MCP server for AI coding assistants: Databases and APIs read with every value faked.",
+  "homepage": "https://www.opencastle.dev/docs/plugins#sosie",
+  "repository": "https://github.com/monkilabs/opencastle",
+  "license": "MIT",
+  "keywords": [
+    "tech",
+    "database"
+  ],
+  "extensions": {
+    "dev.opencastle": {
+      "label": "Sosie",
+      "category": "tech",
+      "subCategory": "database",
+      "authType": "none",
+      "officialDocs": "https://sosie.monkilabs.dev/docs/"
+    }
+  }
+}

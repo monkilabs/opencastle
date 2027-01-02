@@ -436,7 +436,7 @@ const DISPLAY: Record<string, string> = {
   auth0: 'Auth0', lucia: 'Lucia', passport: 'Passport', tailwind: 'Tailwind CSS', sass: 'Sass',
   'styled-components': 'styled-components', emotion: 'Emotion', 'css-modules': 'CSS Modules', jest: 'Jest',
   vitest: 'Vitest', playwright: 'Playwright', cypress: 'Cypress', stripe: 'Stripe', resend: 'Resend',
-  sentry: 'Sentry', notion: 'Notion', vercel: 'Vercel', netlify: 'Netlify', cloudflare: 'Cloudflare',
+  sentry: 'Sentry', sosie: 'Sosie', notion: 'Notion', vercel: 'Vercel', netlify: 'Netlify', cloudflare: 'Cloudflare',
   docker: 'Docker', railway: 'Railway', fly: 'Fly.io', render: 'Render', 'github-actions': 'GitHub Actions',
   'gitlab-ci': 'GitLab CI', circleci: 'CircleCI', jenkins: 'Jenkins', turborepo: 'Turborepo', nx: 'Nx',
   fastapi: 'FastAPI', django: 'Django', flask: 'Flask', gin: 'Gin', echo: 'Echo', chi: 'chi', fiber: 'Fiber',

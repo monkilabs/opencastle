@@ -121,6 +121,16 @@ describe('detected selection', () => {
     expect(selection.techTools).toContain('vitest')
   })
 
+  it('picks up Sosie from its sosie.yml, and leaves the database to what the project uses', async () => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', dependencies: { 'drizzle-orm': '^0.45.0' } }))
+    writeFileSync(join(dir, 'sosie.yml'), 'sources:\n  app:\n    upstream: ${APP_URL}\n')
+
+    const repoInfo = await detectRepoInfo(dir)
+
+    expect(repoInfo.databases).toEqual(['drizzle'])
+    expect(detectSelection(dir, repoInfo).techTools).toEqual(expect.arrayContaining(['sosie', 'drizzle']))
+  })
+
   it('does not invent integrations that are not in the project', async () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', dependencies: {} }))
     const repoInfo = await detectRepoInfo(dir)
@@ -129,6 +139,7 @@ describe('detected selection', () => {
     expect(selection.techTools).not.toContain('supabase')
     expect(selection.techTools).not.toContain('sanity')
     expect(selection.techTools).not.toContain('stripe')
+    expect(selection.techTools).not.toContain('sosie')
   })
 
   it('keeps tech and team integrations in their own buckets', async () => {

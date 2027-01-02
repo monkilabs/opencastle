@@ -93,7 +93,7 @@ The [walkthrough](docs/quickstart.md) takes ten minutes, and ends with the first
 | `npx opencastle` | Says where you stand, and what to run next |
 | `npx opencastle sync` | Writes every assistant's files again, after you changed `.opencastle/` |
 | `npx opencastle sync --check` | Fails when a file no longer matches its source. `npx opencastle ci` sets it up on GitHub |
-| `npx opencastle add stripe` | Adds an integration: its skill and its MCP server. `add --list` shows all 33 |
+| `npx opencastle add stripe` | Adds an integration: its skill and its MCP server. `add --list` shows all 34 |
 | `npx opencastle remove stripe` | Takes it out again |
 | `npx opencastle doctor` | Finds setup problems, and checks what your MCP servers run |
 
@@ -103,7 +103,7 @@ The [walkthrough](docs/quickstart.md) takes ten minutes, and ends with the first
 
 - **Facts about your project, from the code:** its stack with the versions, its commands, routes and models.
 - **13 agents** with a role each, such as developer, reviewer or security expert, and **18 skills**, such as testing or accessibility. You get those that fit your project, and can leave any out.
-- **33 integrations,** such as Supabase, Stripe or Linear. `init` picks those your project uses.
+- **34 integrations,** such as Supabase, Stripe or Linear. `init` picks those your project uses.
 - **One source for every assistant.** Each gets its own format, so a team can mix them, or switch.
 
 An assistant reads about 3,000 tokens of this before every task: the instructions, and an index of the rest. `npx opencastle explain` shows what that is in your project.
