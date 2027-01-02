@@ -252,7 +252,7 @@ describe('shipped content instructs only commands that exist', () => {
   const NPX_PACKAGES = new Set([
     'opencastle', '@monkilabs/sengu', 'nx', 'playwright', 'cypress', 'jest', 'eslint', 'prisma', 'convex', 'expo',
     'create-expo-module', 'react-email', 'source-map-explorer', 'markdown-link-check',
-    'license-checker', '@arethetypeswrong/cli', '@sentry/wizard', '@delorenj/mcp-server-trello',
+    'license-checker', '@arethetypeswrong/cli', '@sentry/wizard', '@delorenj/mcp-server-trello', '@sosie/cli',
   ])
   /** ripgrep's own names, from `rg --type-list` — the ones a skill could want. */
   const RG_TYPES = new Set([

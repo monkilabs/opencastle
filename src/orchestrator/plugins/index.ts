@@ -32,6 +32,7 @@ import { config as cloudflare } from './cloudflare/config.js';
 import { config as coolify } from './coolify/config.js';
 import { config as hetzner } from './hetzner/config.js';
 import { config as expo } from './expo/config.js';
+import { config as sosie } from './sosie/config.js';
 
 export type { PluginConfig, McpServerConfig, McpInput, EnvVarRequirement } from './types.js';
 
@@ -62,6 +63,7 @@ export const PLUGINS: Record<string, PluginConfig> = {
   coolify,
   hetzner,
   expo,
+  sosie,
   linear,
   jira,
   trello,

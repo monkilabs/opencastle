@@ -95,7 +95,7 @@ npx opencastle init             # shows the same, asks once, and writes them
 | `npx opencastle` | 告诉你当前的状态，以及接下来该运行什么 |
 | `npx opencastle sync` | 在你修改 `.opencastle/` 之后，重新写出所有助手的文件 |
 | `npx opencastle sync --check` | 当某个文件与来源不一致时失败。`npx opencastle ci` 可在 GitHub 上配置它 |
-| `npx opencastle add stripe` | 添加一个集成：包括它的技能和 MCP 服务器。`add --list` 列出全部 33 个 |
+| `npx opencastle add stripe` | 添加一个集成：包括它的技能和 MCP 服务器。`add --list` 列出全部 34 个 |
 | `npx opencastle remove stripe` | 移除该集成 |
 | `npx opencastle doctor` | 查找配置问题，并检查你的 MCP 服务器会运行什么 |
 
@@ -105,7 +105,7 @@ npx opencastle init             # shows the same, asks once, and writes them
 
 - **来自代码的项目信息：** 技术栈及版本、命令、路由和模型。
 - **13 个智能体，** 各有分工，例如开发、审查或安全；以及 **18 项技能**，例如测试或无障碍。你会得到适合你项目的部分，也可以去掉其中任何一个。
-- **33 个集成，** 例如 Supabase、Stripe 或 Linear。`init` 会选出你的项目用到的那些。
+- **34 个集成，** 例如 Supabase、Stripe 或 Linear。`init` 会选出你的项目用到的那些。
 - **所有助手共用一个来源。** 每个助手得到自己的格式，因此团队可以混用，也可以更换。
 
 助手在每个任务前大约读取其中的 3,000 个 token：指令，以及其余内容的索引。`npx opencastle explain` 会显示在你的项目里具体是什么。
